@@ -25,11 +25,18 @@ class ReportControllerTest {
 
     @Test
     void getKpis_returnsDailyRentalsAndSummaries() {
-        when(reportService.getDailyRentals()).thenReturn(10);
-        when(reportService.getRentalsByStatus()).thenReturn(Map.of("SOLICITADO", 4, "APROBADO", 6));
-        when(reportService.getCatalogActivitySummary()).thenReturn(Map.of("totalEvents", 3));
+        Map<String, Object> summary = Map.of(
+                "range", "last7d",
+                "dailyRentals", 10,
+                "totalRentals", 10,
+                "rentalsPerDay", List.of(0, 0, 0, 0, 0, 0, 10),
+                "labels", List.of("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"),
+                "rentalsByStatus", Map.of("SOLICITADO", 4, "APROBADO", 6),
+                "catalogSummary", Map.of("totalEvents", 3)
+        );
+        when(reportService.getKpiSummary("last7d")).thenReturn(summary);
 
-        ResponseEntity<Map<String, Object>> response = reportController.getKpis();
+        ResponseEntity<Map<String, Object>> response = reportController.getKpis("last7d");
 
         assertEquals(200, response.getStatusCode().value());
         Map<String, Object> body = java.util.Objects.requireNonNull(response.getBody());
@@ -40,11 +47,11 @@ class ReportControllerTest {
 
     @Test
     void getTopServices_returnsList() {
-        when(reportService.getTopServices()).thenReturn(List.of(
+        when(reportService.getTopServices("last30d")).thenReturn(List.of(
                 Map.entry("Excavadora", 5)
         ));
 
-        ResponseEntity<Object> response = reportController.getTopServices();
+        ResponseEntity<Object> response = reportController.getTopServices("last30d");
 
         assertEquals(200, response.getStatusCode().value());
         java.util.Objects.requireNonNull(response.getBody());

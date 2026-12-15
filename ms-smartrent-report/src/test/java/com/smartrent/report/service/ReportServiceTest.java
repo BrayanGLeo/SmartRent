@@ -153,4 +153,29 @@ class ReportServiceTest {
         assertEquals(20, recent.size());
         assertTrue(recent.get(0).getMachineId() == 22L);
     }
+
+    @Test
+    void recordRentalEventDto_deduplicatesByRentalIdAndBuildsRealDailySeries() {
+        ReportService service = new ReportService();
+        service.recordRentalEvent(new RentalEventDto(
+                "ev-1", "RENTAL_CREATED", 50L, 1L, "Excavadora", "cliente@smartrent.cl",
+                null, "SOLICITADO", "ms-smartrent-rentals", System.currentTimeMillis(), null));
+        service.recordRentalEvent(new RentalEventDto(
+                "ev-2", "RENTAL_STATUS_CHANGED", 50L, 1L, "Excavadora", "cliente@smartrent.cl",
+                "SOLICITADO", "APROBADO", "ms-smartrent-rentals", System.currentTimeMillis(), null));
+
+        // Mismo rentalId no debe inflar el conteo ni duplicar estados
+        assertEquals(1, service.getDailyRentals());
+        Map<String, Integer> statuses = service.getRentalsByStatus("last7d");
+        assertEquals(1, statuses.get("APROBADO"));
+        assertEquals(1, statuses.size());
+
+        Map<String, Object> kpis = service.getKpiSummary("last7d");
+        assertEquals(1, kpis.get("dailyRentals"));
+        assertEquals(1, kpis.get("totalRentals"));
+        @SuppressWarnings("unchecked")
+        List<Integer> perDay = (List<Integer>) kpis.get("rentalsPerDay");
+        assertEquals(7, perDay.size());
+        assertEquals(1, perDay.stream().mapToInt(Integer::intValue).sum());
+    }
 }

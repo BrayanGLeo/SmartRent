@@ -78,6 +78,10 @@ public class SecurityConfig {
         http.csrf(csrf -> csrf.disable());
         http.cors(Customizer.withDefaults());
         http.authorizeHttpRequests(auth -> auth
+                .requestMatchers(
+                        AntPathRequestMatcher.antMatcher("/actuator/health"),
+                        AntPathRequestMatcher.antMatcher("/actuator/health/**")
+                ).permitAll()
                 .requestMatchers(AntPathRequestMatcher.antMatcher("/api/audit/**"))
                 .hasAnyAuthority(ROLE_AUDITOR, AUDITOR_ROLE_NAME, ROLE_ADMIN, ADMIN_ROLE_NAME)
                 .anyRequest().authenticated()
