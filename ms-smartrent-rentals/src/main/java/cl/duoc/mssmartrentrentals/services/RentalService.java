@@ -50,7 +50,7 @@ public class RentalService {
     }
 
     @Transactional
-    public Rental changeRentalStatus(@org.springframework.lang.NonNull Long rentalId, RentalStatus newStatus, String userEmail) {
+    public Rental changeRentalStatus(@org.springframework.lang.NonNull Long rentalId, RentalStatus newStatus, String operatorEmail) {
         Rental rental = rentalRepository.findById(rentalId)
             .orElseThrow(() -> new NoSuchElementException("Rental not found"));
 
@@ -80,12 +80,17 @@ public class RentalService {
         rental.setStatus(newStatus);
         Rental updatedRental = rentalRepository.save(rental);
 
+        // Destinatario real: el arrendatario dueño del arriendo (con respaldo al operador solo si userId está vacío)
+        String recipientEmail = (updatedRental.getUserId() != null && !updatedRental.getUserId().isBlank())
+                ? updatedRental.getUserId()
+                : operatorEmail;
+
         // Eventos asíncronos según el nuevo estado
         switch (newStatus) {
-            case APROBADO -> eventPublisher.publishEmailEvent(updatedRental.getId(), userEmail, "APROBADO");
+            case APROBADO -> eventPublisher.publishEmailEvent(updatedRental.getId(), recipientEmail, "APROBADO");
             case EN_PREPARACION -> eventPublisher.publishPrepEvent(updatedRental.getId(), updatedRental.getMachineId());
-            case DEVUELTO -> eventPublisher.publishEmailEvent(updatedRental.getId(), userEmail, "DEVUELTO");
-            case CANCELADO -> eventPublisher.publishEmailEvent(updatedRental.getId(), userEmail, "CANCELADO");
+            case DEVUELTO -> eventPublisher.publishEmailEvent(updatedRental.getId(), recipientEmail, "DEVUELTO");
+            case CANCELADO -> eventPublisher.publishEmailEvent(updatedRental.getId(), recipientEmail, "CANCELADO");
             default -> {
                 // EN_TERRENO solo registra el cambio de estado en Kafka
             }

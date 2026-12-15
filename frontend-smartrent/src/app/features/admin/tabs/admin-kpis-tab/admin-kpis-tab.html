@@ -1,0 +1,168 @@
+    <section class="tab-panel">
+      <div class="panel-header-row">
+        <div class="panel-heading">
+          <h2>Rendimiento Operativo y Métricas de la Red</h2>
+          <p>Indicadores clave consolidados de las 20 empresas de arriendo vía `ms-smartrent-report`.</p>
+        </div>
+
+        <div class="range-selector">
+          <button
+            type="button"
+            class="btn-range"
+            [class.active]="kpiRange() === 'last24h'"
+            (click)="setKpiRange('last24h')"
+          >
+            Últimas 24h
+          </button>
+          <button
+            type="button"
+            class="btn-range"
+            [class.active]="kpiRange() === 'last7d'"
+            (click)="setKpiRange('last7d')"
+          >
+            Últimos 7 días
+          </button>
+          <button
+            type="button"
+            class="btn-range"
+            [class.active]="kpiRange() === 'last30d'"
+            (click)="setKpiRange('last30d')"
+          >
+            Últimos 30 días
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Network KPI Cards -->
+      <div class="kpi-cards-grid">
+        <div class="kpi-metric-card">
+          <div class="kpi-card-header">
+            <span class="kpi-card-title">Volumen de Arriendos</span>
+            <span class="kpi-icon-container">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </span>
+          </div>
+          <div class="kpi-card-body">
+            <span class="kpi-big-number">{{ kpiMetrics().dailyRentals }}</span>
+            <span class="kpi-comp-tag positive">{{ kpiMetrics().dailyRentalsComparison }}</span>
+          </div>
+          <span class="kpi-footnote">Órdenes procesadas en el periodo</span>
+        </div>
+
+        <div class="kpi-metric-card">
+          <div class="kpi-card-header">
+            <span class="kpi-card-title">Tiempo de Ciclo Promedio</span>
+            <span class="kpi-icon-container">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </span>
+          </div>
+          <div class="kpi-card-body">
+            <span class="kpi-big-number">{{ kpiMetrics().avgCycleHours }} <span class="kpi-unit">hrs</span></span>
+            <span class="kpi-comp-tag neutral">Optimizado</span>
+          </div>
+          <span class="kpi-footnote">{{ kpiMetrics().avgCycleDesc }}</span>
+        </div>
+
+        <div class="kpi-metric-card">
+          <div class="kpi-card-header">
+            <span class="kpi-card-title">Equipos Activos en Terreno</span>
+            <span class="kpi-icon-container">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="1" y="3" width="15" height="13" />
+                <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+                <circle cx="5.5" cy="18.5" r="2.5" />
+                <circle cx="18.5" cy="18.5" r="2.5" />
+              </svg>
+            </span>
+          </div>
+          <div class="kpi-card-body">
+            <span class="kpi-big-number">{{ kpiMetrics().activeMachines }} <span class="kpi-unit">/ {{ kpiMetrics().totalFleet }}</span></span>
+            <span class="kpi-comp-tag positive">{{ kpiMetrics().occupancyPercent }}% red</span>
+          </div>
+          <span class="kpi-footnote">Unidades operando en faenas de clientes</span>
+        </div>
+
+        <div class="kpi-metric-card">
+          <div class="kpi-card-header">
+            <span class="kpi-card-title">Facturación Diaria Activa</span>
+            <span class="kpi-icon-container">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" y1="1" x2="12" y2="23" />
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+              </svg>
+            </span>
+          </div>
+          <div class="kpi-card-body">
+            <span class="kpi-big-number tabular-nums">{{ formatClp(kpiMetrics().activeDailyRevenueClp) }}</span>
+          </div>
+          <span class="kpi-footnote">{{ kpiMetrics().activeDailyRevenueDesc }}</span>
+        </div>
+      </div>
+
+      <!-- Technical Analytics Grid -->
+      <div class="kpi-analytics-grid">
+        <div class="analytics-card">
+          <div class="card-title-bar">
+            <h3>Top Equipos Más Arrendados (Ocupación & Demanda)</h3>
+            <span class="sub-indicator">ms-smartrent-report / top-services</span>
+          </div>
+          <div class="top-services-list">
+            <div class="top-service-row" *ngFor="let s of topServices(); let i = index">
+              <div class="rank-badge">{{ i + 1 }}</div>
+              <img [src]="s.imageUrl" [alt]="s.name" class="service-thumb" />
+              <div class="service-info-col">
+                <div class="service-name-row">
+                  <span class="service-name">{{ s.name }}</span>
+                  <span class="mono-code">{{ s.sku }}</span>
+                  <span class="service-rentals-count">{{ s.rentalsCount }} arriendos</span>
+                </div>
+                <div class="service-bar-container">
+                  <div class="service-bar-fill" [style.width.%]="s.occupancyPercent"></div>
+                </div>
+              </div>
+              <div class="service-stats-col">
+                <span class="occupancy-rate">{{ s.occupancyPercent }}% ocupación</span>
+                <span class="revenue-val">{{ formatClp(s.revenueClp) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="analytics-card">
+          <div class="card-title-bar">
+            <h3>Distribución Operativa del Ciclo de Arriendo</h3>
+            <span class="sub-indicator">Pipeline de Órdenes</span>
+          </div>
+
+          <div class="stacked-bar-track">
+            <div
+              *ngFor="let item of rentalStatusDistribution()"
+              class="stacked-segment"
+              [style.width.%]="item.percentage"
+              [style.background-color]="item.color"
+              [title]="item.label + ': ' + item.count + ' (' + item.percentage + '%)'"
+            ></div>
+          </div>
+
+          <div class="status-legend-grid">
+            <div class="legend-card" *ngFor="let item of rentalStatusDistribution()">
+              <div class="legend-header">
+                <span class="legend-bullet" [style.background-color]="item.color"></span>
+                <span class="legend-title">{{ item.label }}</span>
+                <span class="legend-count tabular-nums">{{ item.count }}</span>
+              </div>
+              <div class="legend-desc">{{ item.description }}</div>
+              <div class="legend-pct tabular-nums">{{ item.percentage }}% del total</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>

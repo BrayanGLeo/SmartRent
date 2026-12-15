@@ -98,6 +98,29 @@ class CartControllerTest {
     }
 
     @Test
+    void checkout_uppercaseExpress_returnsExpressMessage() {
+        doNothing().when(cartService).checkout("user-abc-123", "EXPRESS");
+
+        ResponseEntity<Map<String, String>> response = cartController.checkout(mockJwt, "EXPRESS");
+
+        assertEquals(200, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals("Pago en proceso", response.getBody().get("message"));
+    }
+
+    @Test
+    void checkout_emptyCartType_returns400BadRequest() {
+        doThrow(new IllegalArgumentException("No hay ítems para procesar"))
+                .when(cartService).checkout("user-abc-123", "express");
+
+        ResponseEntity<Map<String, String>> response = cartController.checkout(mockJwt, "express");
+
+        assertEquals(400, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals("ERROR", response.getBody().get("status"));
+    }
+
+    @Test
     void getCart_nullJwt_usesAnonymousUser() {
         when(cartService.getCart("anonymous")).thenReturn(new Cart("anonymous"));
 

@@ -1,6 +1,6 @@
 <div class="rentals-page-wrapper">
   <!-- Toast Notificación -->
-  <div class="technical-toast" *ngIf="showToast">
+  <div class="technical-toast" [class.toast-error]="toastType === 'error'" *ngIf="showToast">
     <div class="toast-content">
       <div class="toast-icon">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -9,7 +9,7 @@
         </svg>
       </div>
       <div class="toast-text">
-        <span class="toast-title">Actualización de Flota</span>
+        <span class="toast-title">{{ toastType === 'error' ? 'Error en Operación' : 'Actualización de Flota' }}</span>
         <span class="toast-message">{{ toastMessage }}</span>
       </div>
     </div>

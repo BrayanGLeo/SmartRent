@@ -40,9 +40,16 @@ public class CartController {
     @PostMapping("/checkout/{type}")
     public ResponseEntity<Map<String, String>> checkout(@AuthenticationPrincipal Jwt jwt, @PathVariable String type) {
         String userId = getUserIdFromJwt(jwt);
-        cartService.checkout(userId, type);
-        
-        String message = type.equals("express") ? "Pago en proceso" : "Cotización solicitada";
+        try {
+            cartService.checkout(userId, type);
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "message", ex.getMessage(),
+                    "status", "ERROR"
+            ));
+        }
+
+        String message = "express".equalsIgnoreCase(type) ? "Pago en proceso" : "Cotización solicitada";
         return ResponseEntity.ok(Map.of("message", message, "status", "PROCESSING"));
     }
 

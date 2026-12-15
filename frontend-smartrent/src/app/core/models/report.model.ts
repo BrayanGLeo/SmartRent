@@ -6,6 +6,18 @@
 export interface KpiData {
   rentalsPerDay: number[];
   labels: string[];
+  range?: string;
+  dailyRentals?: number;
+  totalRentals?: number;
+  rentalsByStatus?: Record<string, number>;
+  topServices?: Array<{ name: string; count: number }>;
+  catalogSummary?: {
+    totalEvents?: number;
+    eventsByType?: Record<string, number>;
+    availableMachinesCount?: number;
+    trackedMachines?: number;
+    recentEvents?: any[];
+  };
   totalRentalsPeriod?: number;
   activeRentalsCount?: number;
   totalRevenueClp?: number;

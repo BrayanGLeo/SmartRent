@@ -5,6 +5,7 @@ import cl.duoc.mssmartrentcatalog.entities.Machine;
 import cl.duoc.mssmartrentcatalog.events.CatalogEventPublisher;
 import cl.duoc.mssmartrentcatalog.repositories.CategoryRepository;
 import cl.duoc.mssmartrentcatalog.repositories.MachineRepository;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -148,9 +149,8 @@ class CatalogServiceTest {
         assertTrue(created.getIsAvailable());
 
         when(machineRepository.findById(99L)).thenReturn(Optional.empty());
-        Machine updated = simpleService.updateMachine(99L, Map.of("name", "Nueva", "isAvailable", "false"));
-        assertEquals("Nueva", updated.getName());
-        assertFalse(updated.getIsAvailable());
+        assertThrows(EntityNotFoundException.class,
+                () -> simpleService.updateMachine(99L, Map.of("name", "Nueva", "isAvailable", "false")));
     }
 
     @Test
@@ -212,29 +212,35 @@ class CatalogServiceTest {
         assertFalse(bySerial.getIsAvailable());
 
         when(machineRepository.findById(20L)).thenReturn(Optional.empty());
-        when(categoryRepository.findAll()).thenReturn(List.of(testCategory));
-        Machine fallbackBuilt = catalogService.updateMachine(20L, Map.of(
+        assertThrows(EntityNotFoundException.class, () -> catalogService.updateMachine(20L, Map.of(
+                "status", "EN_MANTENCION",
+                "categoryId", "not-a-number",
+                "category", "Elevación"
+        )));
+
+        when(machineRepository.findById(1L)).thenReturn(Optional.of(testMachine));
+        Machine maintenance = catalogService.updateMachine(1L, Map.of(
                 "status", "EN_MANTENCION",
                 "categoryId", "not-a-number",
                 "category", "Elevación"
         ));
-        assertEquals("Equipo Industrial #20", fallbackBuilt.getName());
-        assertFalse(fallbackBuilt.getIsAvailable());
+        assertFalse(maintenance.getIsAvailable());
 
-        Machine rented = catalogService.updateMachine(20L, Map.of(
+        Machine rented = catalogService.updateMachine(1L, Map.of(
                 "status", "ARRENDADO",
                 "availableStock", 3
         ));
         assertFalse(rented.getIsAvailable());
 
-        Machine otherStatus = catalogService.updateMachine(20L, Map.of(
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(testCategory));
+        Machine otherStatus = catalogService.updateMachine(1L, Map.of(
                 "status", "OTRO",
                 "availableStock", "2",
                 "categoryId", 1L
         ));
         assertTrue(otherStatus.getIsAvailable());
 
-        Machine stockOnly = catalogService.updateMachine(20L, Map.of(
+        Machine stockOnly = catalogService.updateMachine(1L, Map.of(
                 "availableStock", 0,
                 "dailyPrice", "99000"
         ));

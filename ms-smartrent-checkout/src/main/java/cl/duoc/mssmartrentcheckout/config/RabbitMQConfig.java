@@ -1,11 +1,11 @@
 package cl.duoc.mssmartrentcheckout.config;
 
 import org.springframework.amqp.core.DirectExchange;
-import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.boot.autoconfigure.amqp.RabbitTemplateConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -28,13 +28,9 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
-        // Configurar retry a nivel de conexión para tolerar que RabbitMQ
-        // no esté listo al momento del arranque
-        if (connectionFactory instanceof CachingConnectionFactory cachingFactory) {
-            cachingFactory.setConnectionTimeout(10000);
-        }
-        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+    public RabbitTemplate rabbitTemplate(RabbitTemplateConfigurer configurer, ConnectionFactory connectionFactory) {
+        RabbitTemplate template = new RabbitTemplate();
+        configurer.configure(template, connectionFactory);
         template.setMessageConverter(jsonMessageConverter());
         return template;
     }

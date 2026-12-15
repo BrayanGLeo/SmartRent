@@ -32,7 +32,9 @@ export class Rentals implements OnInit {
 
   showNewModal = false;
   toastMessage = '';
+  toastType: 'success' | 'error' = 'success';
   showToast = false;
+  isSubmitting = false;
 
   readonly statusMap = RENTAL_STATUS_MAP;
 
@@ -242,7 +244,7 @@ export class Rentals implements OnInit {
       return;
     }
     const newEntry: Rental = {
-      id: Math.floor(1050 + Math.random() * 100),
+      id: 0,
       machineId: this.newRental.machineId,
       userId: this.authService.account()?.localAccountId || 'usr_client',
       machineName: selectedMachine ? selectedMachine.name : 'Equipo Industrial',
@@ -255,8 +257,7 @@ export class Rentals implements OnInit {
       workSiteAddress: this.newRental.workSiteAddress
     };
 
-    this.rentals.unshift(newEntry);
-    this.showNewModal = false;
+    this.isSubmitting = true;
 
     this.apiService.requestRental({
       machineId: Number(this.newRental.machineId) || 1,
@@ -265,14 +266,22 @@ export class Rentals implements OnInit {
       endDate: this.newRental.endDate
     }).subscribe({
       next: (saved) => {
-        if (saved && saved.id) {
-          newEntry.id = saved.id;
-        }
-        this.displayToast(`Arriendo #${newEntry.id} solicitado exitosamente para validación.`);
+        this.isSubmitting = false;
+        const confirmed: Rental = {
+          ...newEntry,
+          id: saved?.id ?? newEntry.id,
+          status: saved?.status || 'SOLICITADO'
+        };
+        this.rentals.unshift(confirmed);
+        this.showNewModal = false;
+        this.displayToast(`Arriendo #${confirmed.id} solicitado exitosamente para validación.`, 'success');
         this.cdr.detectChanges();
       },
-      error: () => {
-        this.displayToast(`Arriendo #${newEntry.id} solicitado exitosamente para validación.`);
+      error: (err) => {
+        this.isSubmitting = false;
+        const detail = err?.error?.message || err?.error?.error || 'Verifica tu conexión o el estado del equipo.';
+        this.displayToast(`No se pudo crear la solicitud de arriendo. ${detail}`, 'error');
+        this.cdr.detectChanges();
       }
     });
   }
@@ -280,14 +289,25 @@ export class Rentals implements OnInit {
   updateStatus(rentalId: string | number, event: Event): void {
     const select = event.target as HTMLSelectElement;
     const newStatus = select.value as RentalStatus;
+    const existing = this.rentals.find(r => String(r.id) === String(rentalId));
+    const previousStatus = existing?.status;
 
     this.apiService.updateRentalStatus(rentalId, newStatus).subscribe({
       next: () => {
         this.applyLocalStatus(rentalId, newStatus);
       },
-      error: () => {
-        // Tolerancia offline / local state update
-        this.applyLocalStatus(rentalId, newStatus);
+      error: (err) => {
+        if (previousStatus && select) {
+          select.value = previousStatus;
+        }
+        const msg =
+          err?.status === 400
+            ? `Transición de estado inválida hacia ${newStatus} para el arriendo #${rentalId}.`
+            : err?.status === 404
+              ? `El arriendo #${rentalId} no fue encontrado en el servidor.`
+              : `No se pudo actualizar el estado del arriendo #${rentalId}. Intenta nuevamente.`;
+        this.displayToast(msg, 'error');
+        this.cdr.detectChanges();
       }
     });
   }
@@ -296,13 +316,14 @@ export class Rentals implements OnInit {
     const idx = this.rentals.findIndex(r => String(r.id) === String(rentalId));
     if (idx >= 0) {
       this.rentals[idx] = { ...this.rentals[idx], status: newStatus };
-      this.displayToast(`Estado del arriendo #${rentalId} actualizado a ${newStatus}.`);
+      this.displayToast(`Estado del arriendo #${rentalId} actualizado a ${newStatus}.`, 'success');
       this.cdr.detectChanges();
     }
   }
 
-  private displayToast(msg: string): void {
+  private displayToast(msg: string, type: 'success' | 'error' = 'success'): void {
     this.toastMessage = msg;
+    this.toastType = type;
     this.showToast = true;
     setTimeout(() => {
       this.showToast = false;

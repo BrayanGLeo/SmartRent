@@ -112,11 +112,13 @@ describe('CheckoutComponent', () => {
     fixture.detectChanges();
     expect(component.step).toBe(1);
 
-    // Offline fallback on error
-    mockApiService.processCheckout.mockReturnValue(throwError(() => new Error('Network')));
+    // Error shows feedback and preserves cart without faking order completion
+    mockCartService.removeItem.mockClear();
+    mockApiService.processCheckout.mockReturnValue(throwError(() => ({ error: { message: 'Servidor no disponible' } })));
     component.submitOrder();
-    expect(component.orderCompleted).toBe(true);
-    expect(component.createdOrderId).toBeTruthy();
+    expect(component.orderCompleted).toBe(false);
+    expect(component.submitError).toContain('Servidor no disponible');
+    expect(mockCartService.removeItem).not.toHaveBeenCalled();
   });
 
   it('should submit QUOTE directly from step 1 and redirect when cart is empty', () => {

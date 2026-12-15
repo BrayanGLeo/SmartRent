@@ -3,6 +3,7 @@ package cl.duoc.mssmartrentcatalog.controllers;
 import cl.duoc.mssmartrentcatalog.controllers.CatalogController.MachineRequest;
 import cl.duoc.mssmartrentcatalog.entities.Machine;
 import cl.duoc.mssmartrentcatalog.services.CatalogService;
+import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -90,6 +91,16 @@ class CatalogControllerTest {
     }
 
     @Test
+    void updateMachine_ShouldReturnNotFoundWhenMissing() {
+        Map<String, Object> body = Map.of("dailyPrice", 150000);
+        when(catalogService.updateMachine(99L, body)).thenThrow(new EntityNotFoundException("Not found"));
+
+        ResponseEntity<Machine> response = catalogController.updateMachine(99L, body);
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
     void deleteMachine_ShouldReturnNoContent() {
         doNothing().when(catalogService).deleteMachine(1L);
 
@@ -121,7 +132,8 @@ class CatalogControllerTest {
     
     @Test
     void updateAvailability_ShouldReturnNotFoundWhenExceptionThrown() {
-        when(catalogService.updateMachineAvailability(99L, false)).thenThrow(new RuntimeException("Not found"));
+        when(catalogService.updateMachineAvailability(99L, false))
+                .thenThrow(new EntityNotFoundException("Not found"));
 
         ResponseEntity<Machine> response = catalogController.updateAvailability(99L, false);
 

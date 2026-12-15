@@ -119,18 +119,25 @@ describe('Rentals', () => {
     expect(component.rentals[0].id).toBe(555);
     expect(component.showToast).toBe(true);
 
-    mockApiService.requestRental.mockReturnValue(throwError(() => new Error('fail')));
+    mockApiService.requestRental.mockReturnValue(throwError(() => ({ error: { message: 'Error servidor' } })));
+    const countBeforeError = component.rentals.length;
     component.requestRental();
+    expect(component.rentals.length).toBe(countBeforeError);
     expect(component.showToast).toBe(true);
+    expect(component.toastType).toBe('error');
 
-    // Update status -> success & error
+    // Update status -> success & error (reverts on error)
     mockApiService.updateRentalStatus.mockReturnValue(of({}));
     component.updateStatus(555, { target: { value: 'APROBADO' } } as unknown as Event);
     expect(component.rentals.find(r => r.id === 555)?.status).toBe('APROBADO');
+    expect(component.toastType).toBe('success');
 
-    mockApiService.updateRentalStatus.mockReturnValue(throwError(() => new Error('offline')));
-    component.updateStatus(555, { target: { value: 'EN_TERRENO' } } as unknown as Event);
-    expect(component.rentals.find(r => r.id === 555)?.status).toBe('EN_TERRENO');
+    const selectEl = { value: 'EN_TERRENO' };
+    mockApiService.updateRentalStatus.mockReturnValue(throwError(() => ({ status: 400 })));
+    component.updateStatus(555, { target: selectEl } as unknown as Event);
+    expect(component.rentals.find(r => r.id === 555)?.status).toBe('APROBADO');
+    expect(selectEl.value).toBe('APROBADO');
+    expect(component.toastType).toBe('error');
 
     vi.advanceTimersByTime(4000);
     expect(component.showToast).toBe(false);

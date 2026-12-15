@@ -421,32 +421,34 @@ export class ApiService {
   private fetchCatalogFromEndpoint(url: string): Observable<Machine[]> {
     return this.http.get<any[]>(url).pipe(
       map((data: any[]) => {
-        const invMap = this.getLocalInventoryMap();
         return data.map(m => {
           const matchedMock = this.mockCatalog.find(mock =>
             (m.serialNumber && mock.serialNumber === m.serialNumber) ||
             (m.name && mock.name.toLowerCase() === m.name.toLowerCase()) ||
             (m.id && mock.id.toString() === m.id.toString())
           );
-          const sku = matchedMock?.sku || m.serialNumber || (m.name ? m.name.toUpperCase().slice(0, 7) : 'SKU-GEN');
-          const inv = invMap[sku] || (m.name ? invMap[m.name.toLowerCase()] : null) || (m.id ? invMap[m.id.toString()] : null);
-
-          const totalStock = inv?.totalStock !== undefined ? inv.totalStock : (m.totalStock ?? 5);
-          const availableStock = inv?.availableStock !== undefined ? inv.availableStock : (m.isAvailable ? Math.min(2, totalStock) : 0);
-          const isAvail = availableStock > 0 && inv?.status !== 'EN_MANTENCION';
+          const sku = m.serialNumber || matchedMock?.sku || (m.name ? m.name.toUpperCase().slice(0, 7) : 'SKU-GEN');
+          const backendAvailable = m.isAvailable !== undefined ? Boolean(m.isAvailable) : true;
+          const totalStock = m.totalStock !== undefined ? Number(m.totalStock) : 5;
+          const availableStock = m.availableStock !== undefined
+            ? Number(m.availableStock)
+            : (backendAvailable ? Math.min(2, totalStock) : 0);
+          const dailyPrice = m.dailyPrice !== undefined && m.dailyPrice !== null
+            ? Number(m.dailyPrice)
+            : (matchedMock?.dailyPrice || 0);
 
           return {
             id: m.id ? m.id.toString() : crypto.randomUUID(),
             name: m.name,
             serialNumber: m.serialNumber,
             description: m.description || matchedMock?.description || 'Sin descripción',
-            category: m.category?.name || matchedMock?.category || 'General',
-            status: isAvail ? 'DISPONIBLE' : (inv?.status === 'EN_MANTENCION' ? 'EN_MANTENCION' : 'SIN_STOCK'),
-            isAvailable: isAvail,
+            category: m.category?.name || (typeof m.category === 'string' ? m.category : undefined) || matchedMock?.category || 'General',
+            status: backendAvailable ? 'DISPONIBLE' : 'SIN_STOCK',
+            isAvailable: backendAvailable,
             availableStock,
             totalStock,
-            dailyPrice: inv?.dailyRate || m.dailyPrice || matchedMock?.dailyPrice || 0,
-            pricePerDay: inv?.dailyRate || m.dailyPrice || matchedMock?.dailyPrice || 0,
+            dailyPrice,
+            pricePerDay: dailyPrice,
             brand: matchedMock?.brand,
             sku,
             specs: matchedMock?.specs,
@@ -513,8 +515,17 @@ export class ApiService {
   getKpis(): Observable<KpiData> {
     return this.http.get<any>(`${this.baseUrl}/reports/kpis`).pipe(
       map((data: any) => ({
-        rentalsPerDay: data?.rentalsPerDay || (data?.dailyRentals !== undefined ? [data.dailyRentals, 5, 8, 12, 15, 10, 7] : [12, 19, 3, 5, 2, 3]),
-        labels: data?.labels || ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+        rentalsPerDay: Array.isArray(data?.rentalsPerDay)
+          ? data.rentalsPerDay
+          : (data?.dailyRentals !== undefined ? [0, 0, 0, 0, 0, 0, data.dailyRentals] : [0, 0, 0, 0, 0, 0, 0]),
+        labels: Array.isArray(data?.labels) && data.labels.length > 0
+          ? data.labels
+          : ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+        dailyRentals: data?.dailyRentals,
+        totalRentals: data?.totalRentals,
+        rentalsByStatus: data?.rentalsByStatus,
+        topServices: data?.topServices,
+        catalogSummary: data?.catalogSummary
       }))
     );
   }
@@ -610,7 +621,11 @@ export class ApiService {
     return this.http.get<AuditEvent[]>(`${this.baseUrl}/audit/events`);
   }
 
-  // Cart
+  // Cart & Checkout
+  getCart(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/cart`);
+  }
+
   syncCart(items: any[]): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/cart/sync`, items);
   }
@@ -621,5 +636,9 @@ export class ApiService {
 
   processCheckout(request: any): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/checkout/process`, request);
+  }
+
+  getMyOrders(): Observable<Order[]> {
+    return this.http.get<Order[]>(`${this.baseUrl}/checkout/orders`);
   }
 }

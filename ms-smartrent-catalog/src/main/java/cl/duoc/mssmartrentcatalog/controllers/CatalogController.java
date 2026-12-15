@@ -3,6 +3,7 @@ package cl.duoc.mssmartrentcatalog.controllers;
 import cl.duoc.mssmartrentcatalog.entities.Category;
 import cl.duoc.mssmartrentcatalog.entities.Machine;
 import cl.duoc.mssmartrentcatalog.services.CatalogService;
+import jakarta.persistence.EntityNotFoundException;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -84,7 +85,11 @@ public class CatalogController {
     public ResponseEntity<Machine> updateMachine(
             @org.springframework.lang.NonNull @PathVariable Long id,
             @RequestBody(required = false) Map<String, Object> body) {
-        return ResponseEntity.ok(catalogService.updateMachine(id, body));
+        try {
+            return ResponseEntity.ok(catalogService.updateMachine(id, body));
+        } catch (EntityNotFoundException ignored) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     // Llamado interno o por JefeBodega/Admin para descontar/retornar disponibilidad
@@ -104,7 +109,7 @@ public class CatalogController {
     public ResponseEntity<Machine> updateAvailability(@org.springframework.lang.NonNull Long id, Boolean isAvailable) {
         try {
             return ResponseEntity.ok(catalogService.updateMachineAvailability(id, isAvailable));
-        } catch (RuntimeException ignored) {
+        } catch (EntityNotFoundException ignored) {
             return ResponseEntity.notFound().build();
         }
     }

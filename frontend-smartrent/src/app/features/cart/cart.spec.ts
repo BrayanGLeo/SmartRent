@@ -39,7 +39,8 @@ describe('Cart', () => {
     }),
     updateRentalDays: vi.fn(),
     removeItem: vi.fn(),
-    clear: vi.fn()
+    clear: vi.fn(),
+    loadFromBackend: vi.fn()
   };
 
   beforeEach(async () => {
