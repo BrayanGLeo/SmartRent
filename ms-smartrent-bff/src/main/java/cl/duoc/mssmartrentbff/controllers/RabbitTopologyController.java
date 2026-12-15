@@ -1,6 +1,10 @@
 package cl.duoc.mssmartrentbff.controllers;
 
+import cl.duoc.mssmartrentbff.dto.RabbitBindingRequestDto;
+import cl.duoc.mssmartrentbff.dto.RabbitExchangeRequestDto;
+import cl.duoc.mssmartrentbff.dto.RabbitQueueRequestDto;
 import cl.duoc.mssmartrentbff.services.RabbitAdminService;
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -31,9 +35,9 @@ public class RabbitTopologyController {
     }
 
     @PostMapping({"/api/queues", "/v1/api/queues", "/v2/api/queues"})
-    public ResponseEntity<Object> createQueue(@RequestBody(required = false) Map<String, Object> queue) {
+    public ResponseEntity<Object> createQueue(@Valid @RequestBody RabbitQueueRequestDto queue) {
         return executeRabbitCall(() -> ResponseEntity.status(HttpStatus.CREATED)
-                .body(rabbitAdminService.createQueue(queue)));
+                .body(rabbitAdminService.createQueue(queue != null ? queue.toMap() : null)));
     }
 
     @DeleteMapping({"/api/queues/{name}", "/v1/api/queues/{name}", "/v2/api/queues/{name}"})
@@ -51,9 +55,9 @@ public class RabbitTopologyController {
     }
 
     @PostMapping({"/api/exchanges", "/v1/api/exchanges", "/v2/api/exchanges"})
-    public ResponseEntity<Object> createExchange(@RequestBody(required = false) Map<String, Object> exchange) {
+    public ResponseEntity<Object> createExchange(@Valid @RequestBody RabbitExchangeRequestDto exchange) {
         return executeRabbitCall(() -> ResponseEntity.status(HttpStatus.CREATED)
-                .body(rabbitAdminService.createExchange(exchange)));
+                .body(rabbitAdminService.createExchange(exchange != null ? exchange.toMap() : null)));
     }
 
     @DeleteMapping({"/api/exchanges/{name}", "/v1/api/exchanges/{name}", "/v2/api/exchanges/{name}"})
@@ -70,15 +74,15 @@ public class RabbitTopologyController {
     }
 
     @PostMapping({"/api/bindings", "/v1/api/bindings", "/v2/api/bindings"})
-    public ResponseEntity<Object> createBinding(@RequestBody(required = false) Map<String, Object> binding) {
+    public ResponseEntity<Object> createBinding(@Valid @RequestBody RabbitBindingRequestDto binding) {
         return executeRabbitCall(() -> ResponseEntity.status(HttpStatus.CREATED)
-                .body(rabbitAdminService.createBinding(binding)));
+                .body(rabbitAdminService.createBinding(binding != null ? binding.toMap() : null)));
     }
 
     @DeleteMapping({"/api/bindings", "/v1/api/bindings", "/v2/api/bindings"})
-    public ResponseEntity<Object> deleteBinding(@RequestBody(required = false) Map<String, Object> binding) {
+    public ResponseEntity<Object> deleteBinding(@Valid @RequestBody(required = false) RabbitBindingRequestDto binding) {
         return executeRabbitCall(() -> {
-            rabbitAdminService.deleteBinding(binding);
+            rabbitAdminService.deleteBinding(binding != null ? binding.toMap() : null);
             return ResponseEntity.noContent().build();
         });
     }

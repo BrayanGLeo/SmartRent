@@ -1,5 +1,8 @@
 package cl.duoc.mssmartrentbff.controllers;
 
+import cl.duoc.mssmartrentbff.dto.RabbitBindingRequestDto;
+import cl.duoc.mssmartrentbff.dto.RabbitExchangeRequestDto;
+import cl.duoc.mssmartrentbff.dto.RabbitQueueRequestDto;
 import cl.duoc.mssmartrentbff.services.RabbitAdminService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,12 +39,13 @@ class RabbitTopologyControllerTest {
         assertEquals(HttpStatus.OK, listResp.getStatusCode());
         assertEquals(queues, listResp.getBody());
 
-        Map<String, Object> req = Map.of("name", "q.cmd.test", "durable", true);
-        when(rabbitAdminService.createQueue(req)).thenReturn(req);
+        RabbitQueueRequestDto req = new RabbitQueueRequestDto("q.cmd.test", true, false, "q.cmd.test.dlq");
+        Map<String, Object> createdMap = req.toMap();
+        when(rabbitAdminService.createQueue(any())).thenReturn(createdMap);
 
         ResponseEntity<Object> createResp = controller.createQueue(req);
         assertEquals(HttpStatus.CREATED, createResp.getStatusCode());
-        assertEquals(req, createResp.getBody());
+        assertEquals(createdMap, createResp.getBody());
 
         ResponseEntity<Object> deleteResp = controller.deleteQueue("q.cmd.test");
         assertEquals(HttpStatus.NO_CONTENT, deleteResp.getStatusCode());
@@ -53,8 +57,8 @@ class RabbitTopologyControllerTest {
         when(rabbitAdminService.listExchanges(false)).thenReturn(List.of(Map.of("name", "cmd.direct")));
         assertEquals(HttpStatus.OK, controller.getExchanges(false).getStatusCode());
 
-        Map<String, Object> exReq = Map.of("name", "cmd.custom", "type", "topic");
-        when(rabbitAdminService.createExchange(exReq)).thenReturn(exReq);
+        RabbitExchangeRequestDto exReq = new RabbitExchangeRequestDto("cmd.custom", "topic", true, false);
+        when(rabbitAdminService.createExchange(any())).thenReturn(exReq.toMap());
         assertEquals(HttpStatus.CREATED, controller.createExchange(exReq).getStatusCode());
 
         assertEquals(HttpStatus.NO_CONTENT, controller.deleteExchange("cmd.custom").getStatusCode());
@@ -63,18 +67,18 @@ class RabbitTopologyControllerTest {
         when(rabbitAdminService.listBindings()).thenReturn(List.of(Map.of("source", "cmd.direct")));
         assertEquals(HttpStatus.OK, controller.getBindings().getStatusCode());
 
-        Map<String, Object> bindReq = Map.of("source", "cmd.direct", "destination", "q.cmd.email", "routingKey", "email.send");
-        when(rabbitAdminService.createBinding(bindReq)).thenReturn(bindReq);
+        RabbitBindingRequestDto bindReq = new RabbitBindingRequestDto("cmd.direct", "q.cmd.email", "email.send");
+        when(rabbitAdminService.createBinding(any())).thenReturn(bindReq.toMap());
         assertEquals(HttpStatus.CREATED, controller.createBinding(bindReq).getStatusCode());
 
         assertEquals(HttpStatus.NO_CONTENT, controller.deleteBinding(bindReq).getStatusCode());
-        verify(rabbitAdminService).deleteBinding(bindReq);
+        verify(rabbitAdminService).deleteBinding(any());
     }
 
     @Test
     void errorHandling_ShouldMapValidation400NotFound404AndBrokerDown503() {
         when(rabbitAdminService.createQueue(any())).thenThrow(new IllegalArgumentException("Nombre inválido"));
-        assertEquals(HttpStatus.BAD_REQUEST, controller.createQueue(Map.of()).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, controller.createQueue(new RabbitQueueRequestDto()).getStatusCode());
 
         doThrow(HttpClientErrorException.NotFound.create(
                 HttpStatus.NOT_FOUND, "Not Found", null, null, null))
