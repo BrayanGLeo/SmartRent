@@ -1,0 +1,453 @@
+    <section class="tab-panel">
+      <div class="panel-header-row">
+        <div class="panel-heading">
+          <h2>Consola Técnica de Mensajería: RabbitAdminService</h2>
+          <p>Administración declarativa y REST de Exchanges, Colas de Procesamiento y Dead Letter Queues (DLQ).</p>
+        </div>
+        <div class="panel-actions rabbit-actions">
+          <button type="button" class="btn btn-secondary" (click)="loadRabbitTopology(true)" [disabled]="isRabbitLoading()">
+            <svg class="btn-icon" [class.animate-spin]="isRabbitLoading()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10" />
+              <polyline points="1 20 1 14 7 14" />
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+            </svg>
+            {{ isRabbitLoading() ? 'Consultando...' : 'Sincronizar Broker' }}
+          </button>
+          <button type="button" class="btn btn-outline" (click)="restoreBaseTopology(true)">
+            Restaurar Topología Oficial
+          </button>
+          <button type="button" class="btn btn-outline" (click)="openCreateExchangeModal()">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Nuevo Exchange
+          </button>
+          <button type="button" class="btn btn-primary" (click)="openCreateQueueModal()">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            Nueva Cola
+          </button>
+          <button type="button" class="btn btn-outline" (click)="openCreateBindingModal()">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+            Nuevo Binding
+          </button>
+        </div>
+      </div>
+
+      <div class="rabbit-summary-banner">
+        <div class="rabbit-conn-stat">
+          <span class="live-dot-rabbit"></span>
+          <span class="banner-title">RabbitMQ 3 — {{ rabbitOnline() ? 'Conectado vía BFF Management API' : 'Modo Referencia (Broker sin conexión)' }}</span>
+          <span class="cluster-vhost">VHost: /</span>
+        </div>
+        <div class="topology-chips">
+          <span class="chip-item"><strong>{{ exchanges().length }}</strong> Exchanges Activos</span>
+          <span class="chip-item"><strong>{{ queues().length }}</strong> Colas</span>
+          <span class="chip-item"><strong>{{ bindings().length }}</strong> Routing Bindings</span>
+        </div>
+      </div>
+
+      <!-- Exchanges Section -->
+      <div class="sub-panel-card">
+        <div class="sub-panel-header">
+          <div>
+            <h3>Exchanges de Enrutamiento Declarados</h3>
+            <p>Puntos de entrada de comandos y eventos publicados por los microservicios de SmartRent.</p>
+          </div>
+          <span class="count-tag">{{ exchanges().length }} registrados</span>
+        </div>
+
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nombre del Exchange</th>
+                <th>Tipo</th>
+                <th>Durable</th>
+                <th>Auto-Delete</th>
+                <th>Propósito Operativo</th>
+                <th>Gobernanza</th>
+                <th class="th-actions">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let ex of exchanges()">
+                <td>
+                  <span class="mono-rabbit-name font-bold">{{ ex.name }}</span>
+                </td>
+                <td>
+                  <span class="rabbit-type-badge">{{ ex.type }}</span>
+                </td>
+                <td>
+                  <span class="badge-flag" [class.flag-true]="ex.durable">{{ ex.durable ? 'true' : 'false' }}</span>
+                </td>
+                <td>
+                  <span class="badge-flag" [class.flag-false]="!ex.autoDelete">{{ ex.autoDelete ? 'true' : 'false' }}</span>
+                </td>
+                <td>
+                  <span class="text-sm text-slate-700">{{ ex.description }}</span>
+                </td>
+                <td>
+                  <span class="badge-official" *ngIf="ex.isOfficial">OFICIAL CASO</span>
+                  <span class="badge-custom" *ngIf="!ex.isOfficial">CUSTOM</span>
+                </td>
+                <td class="td-actions">
+                  <button
+                    type="button"
+                    class="btn-icon-action action-danger"
+                    [disabled]="ex.isOfficial"
+                    [title]="ex.isOfficial ? 'Exchange oficial protegido' : 'Eliminar Exchange'"
+                    (click)="confirmDeleteExchange(ex)"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Queues Section (3 principales + 3 DLQ) -->
+      <div class="sub-panel-card">
+        <div class="sub-panel-header">
+          <div>
+            <h3>Colas de Mensajería & Dead Letter Queues (DLQ)</h3>
+            <p>Monitoreo de colas del caso SmartRent: notificaciones, alistamiento de bodega, contratos y DLQ de contingencia.</p>
+          </div>
+          <span class="count-tag">{{ queues().length }} colas activas</span>
+        </div>
+
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nombre de Cola</th>
+                <th>Tipo</th>
+                <th>Durable</th>
+                <th>DLQ Vinculada</th>
+                <th>Propósito Operativo</th>
+                <th>Mensajes</th>
+                <th>Consumers</th>
+                <th class="th-actions">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let q of queues()">
+                <td>
+                  <span class="mono-rabbit-name font-bold" [class.dlq-name]="q.type === 'dlq'">
+                    {{ q.name }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="rabbit-queue-type"
+                    [class.type-dlq]="q.type === 'dlq'"
+                    [class.type-std]="q.type === 'standard'"
+                  >
+                    {{ q.type === 'dlq' ? 'DEAD LETTER' : 'STANDARD' }}
+                  </span>
+                </td>
+                <td>
+                  <span class="badge-flag" [class.flag-true]="q.durable">{{ q.durable ? 'true' : 'false' }}</span>
+                </td>
+                <td>
+                  <span *ngIf="q.dlqAssociated" class="mono-dlq-ref">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mini-dlq-icon">
+                      <path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v1" />
+                      <polyline points="18 8 22 12 18 16" />
+                      <line x1="6" y1="12" x2="22" y2="12" />
+                    </svg>
+                    {{ q.dlqAssociated }}
+                  </span>
+                  <span *ngIf="!q.dlqAssociated" class="text-xs text-slate-400">N/A</span>
+                </td>
+                <td>
+                  <span class="text-sm text-slate-700">{{ q.purpose }}</span>
+                </td>
+                <td>
+                  <span class="tabular-nums font-semibold" [class.text-amber-600]="q.messageCount > 0">
+                    {{ q.messageCount }}
+                  </span>
+                </td>
+                <td>
+                  <span class="tabular-nums font-semibold">{{ q.consumerCount }}</span>
+                </td>
+                <td class="td-actions">
+                  <button
+                    type="button"
+                    class="btn-icon-action action-danger"
+                    [disabled]="q.isOfficial"
+                    [title]="q.isOfficial ? 'Cola oficial de evaluación protegida' : 'Eliminar Cola'"
+                    (click)="confirmDeleteQueue(q)"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Bindings Section -->
+      <div class="sub-panel-card">
+        <div class="sub-panel-header">
+          <div>
+            <h3>Enlaces de Enrutamiento (Bindings Activos)</h3>
+            <p>Mapeo entre Exchanges origen, Routing Keys específicas o con comodines y Colas destino.</p>
+          </div>
+          <span class="count-tag">{{ bindings().length }} bindings</span>
+        </div>
+
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Exchange Origen</th>
+                <th>Routing Key</th>
+                <th>Cola Destino</th>
+                <th class="th-actions">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let b of bindings()">
+                <td>
+                  <span class="mono-code text-blue-700">{{ b.source }}</span>
+                </td>
+                <td>
+                  <span class="mono-routing-key">{{ b.routingKey }}</span>
+                </td>
+                <td>
+                  <span class="mono-code text-emerald-700">{{ b.destination }}</span>
+                </td>
+                <td class="td-actions">
+                  <button
+                    type="button"
+                    class="btn-icon-action action-danger"
+                    (click)="deleteBinding(b)"
+                    title="Desvincular binding"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <line x1="18" y1="6" x2="6" y2="18" />
+                      <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  <!-- ============================================================ -->
+  <!-- MODAL: CREAR COLA RABBITMQ                                   -->
+  <!-- ============================================================ -->
+  <div class="modal-backdrop" *ngIf="isQueueModalOpen()" (click)="closeQueueModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h3>Declarar Nueva Cola en RabbitMQ</h3>
+          <p class="modal-subtitle">Microservicio Administrador: <code>POST /queues</code></p>
+        </div>
+        <button type="button" class="btn-close" (click)="closeQueueModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form [formGroup]="queueForm" (ngSubmit)="saveQueue()" class="modal-form">
+        <div class="form-group">
+          <label class="form-label">Nombre de Cola <span class="req">*</span></label>
+          <input
+            type="text"
+            formControlName="name"
+            class="form-control mono-input"
+            placeholder="ej. q.cmd.audit"
+          />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label">Tipo de Cola</label>
+            <select formControlName="type" class="form-control">
+              <option value="standard">Standard / Classic</option>
+              <option value="quorum">Quorum (High Availability)</option>
+              <option value="dlq">Dead Letter Queue (DLQ)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">DLQ Asociada (Opcional)</label>
+            <input
+              type="text"
+              formControlName="dlqAssociated"
+              class="form-control mono-input"
+              placeholder="ej. q.cmd.audit.dlq"
+            />
+          </div>
+        </div>
+
+        <div class="form-row-2 checkbox-row">
+          <label class="checkbox-label">
+            <input type="checkbox" formControlName="durable" />
+            <span>Durable</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" formControlName="autoDelete" />
+            <span>Auto-delete</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Propósito Operativo <span class="req">*</span></label>
+          <textarea
+            formControlName="purpose"
+            class="form-control"
+            rows="2"
+            placeholder="Función de la cola..."
+          ></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" (click)="closeQueueModal()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Declarar Cola</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- MODAL: CREAR EXCHANGE                                        -->
+  <!-- ============================================================ -->
+  <div class="modal-backdrop" *ngIf="isExchangeModalOpen()" (click)="closeExchangeModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h3>Declarar Nuevo Exchange</h3>
+          <p class="modal-subtitle">Microservicio Administrador: <code>POST /exchanges</code></p>
+        </div>
+        <button type="button" class="btn-close" (click)="closeExchangeModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form [formGroup]="exchangeForm" (ngSubmit)="saveExchange()" class="modal-form">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label">Nombre del Exchange <span class="req">*</span></label>
+            <input
+              type="text"
+              formControlName="name"
+              class="form-control mono-input"
+              placeholder="ej. cmd.telemetry"
+            />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Tipo de Enrutamiento <span class="req">*</span></label>
+            <select formControlName="type" class="form-control">
+              <option value="direct">Direct</option>
+              <option value="topic">Topic</option>
+              <option value="fanout">Fanout</option>
+              <option value="headers">Headers</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2 checkbox-row">
+          <label class="checkbox-label">
+            <input type="checkbox" formControlName="durable" />
+            <span>Durable</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" formControlName="autoDelete" />
+            <span>Auto-delete</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Descripción Funcional <span class="req">*</span></label>
+          <textarea
+            formControlName="description"
+            class="form-control"
+            rows="2"
+          ></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" (click)="closeExchangeModal()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Declarar Exchange</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================ -->
+  <!-- MODAL: CREAR BINDING                                         -->
+  <!-- ============================================================ -->
+  <div class="modal-backdrop" *ngIf="isBindingModalOpen()" (click)="closeBindingModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <h3>Crear Enlace (Binding)</h3>
+          <p class="modal-subtitle">Microservicio Administrador: <code>POST /bindings</code></p>
+        </div>
+        <button type="button" class="btn-close" (click)="closeBindingModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form [formGroup]="bindingForm" (ngSubmit)="saveBinding()" class="modal-form">
+        <div class="form-group">
+          <label class="form-label">Exchange Origen <span class="req">*</span></label>
+          <select formControlName="source" class="form-control mono-input">
+            <option *ngFor="let ex of exchanges()" [value]="ex.name">{{ ex.name }} ({{ ex.type }})</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Cola Destino <span class="req">*</span></label>
+          <select formControlName="destination" class="form-control mono-input">
+            <option *ngFor="let q of queues()" [value]="q.name">{{ q.name }}</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Routing Key <span class="req">*</span></label>
+          <input
+            type="text"
+            formControlName="routingKey"
+            class="form-control mono-input"
+            placeholder="ej. email.send o prep.#"
+          />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" (click)="closeBindingModal()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Vincular Binding</button>
+        </div>
+      </form>
+    </div>
+  </div>
+

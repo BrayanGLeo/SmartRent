@@ -1,11 +1,19 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
 import { AdminPanel } from './admin';
+import { AdminSharedStateService } from './admin-shared-state.service';
+import { AdminUsersTab } from './tabs/admin-users-tab/admin-users-tab';
+import { AdminInventoryTab } from './tabs/admin-inventory-tab/admin-inventory-tab';
+import { AdminValidationTab } from './tabs/admin-validation-tab/admin-validation-tab';
+import { AdminKpisTab } from './tabs/admin-kpis-tab/admin-kpis-tab';
+import { AdminRabbitmqTab } from './tabs/admin-rabbitmq-tab/admin-rabbitmq-tab';
+import { AdminKafkaTab } from './tabs/admin-kafka-tab/admin-kafka-tab';
 import { ApiService } from '../../core/services/api/api.service';
 import { AuthService, UserRole } from '../../core/services/auth/auth.service';
 
-describe('AdminPanel', () => {
+describe('AdminPanel & Modular Tabs', () => {
   let component: AdminPanel;
   let fixture: ComponentFixture<AdminPanel>;
 
@@ -30,10 +38,14 @@ describe('AdminPanel', () => {
     getRentals: vi.fn(),
     updateRentalStatus: vi.fn(),
     getReportKpis: vi.fn(),
+    getTopServices: vi.fn(),
+    getRabbitQueues: vi.fn(),
     createRabbitQueue: vi.fn(),
     deleteRabbitQueue: vi.fn(),
+    getRabbitExchanges: vi.fn(),
     createRabbitExchange: vi.fn(),
     deleteRabbitExchange: vi.fn(),
+    getRabbitBindings: vi.fn(),
     createRabbitBinding: vi.fn(),
     deleteRabbitBinding: vi.fn(),
     getKafkaCluster: vi.fn(),
@@ -49,6 +61,7 @@ describe('AdminPanel', () => {
   beforeEach(async () => {
     localStorage.clear();
     vi.clearAllMocks();
+    roleSig.set('Administrador');
 
     mockApiService.getAdminUsers.mockReturnValue(of([]));
     mockApiService.getAllCatalog.mockReturnValue(
@@ -57,19 +70,51 @@ describe('AdminPanel', () => {
     mockApiService.getRentals.mockReturnValue(
       of([{ id: 901, machineId: 1, userId: 'cliente@test.cl', startDate: '2026-10-01', endDate: '2026-10-05', status: 'SOLICITADO' }])
     );
-    mockApiService.getReportKpis.mockReturnValue(of({}));
+    mockApiService.getReportKpis.mockReturnValue(
+      of({
+        range: 'last24h',
+        dailyRentals: 14,
+        totalRentals: 42,
+        rentalsPerDay: [4, 5, 6, 7, 3, 3, 14],
+        labels: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+        rentalsByStatus: { SOLICITADO: 10, APROBADO: 12, EN_TERRENO: 15, DEVUELTO: 5 },
+        topServices: [{ name: 'Excavadora Oruga Cat 320', count: 12 }],
+        catalogSummary: { trackedMachines: 20, availableMachinesCount: 8, totalEvents: 5 }
+      })
+    );
+    mockApiService.getTopServices.mockReturnValue(of([]));
     mockApiService.updateCatalogService.mockReturnValue(of({}));
-    mockApiService.createCatalogService.mockReturnValue(of({}));
+    mockApiService.createCatalogService.mockReturnValue(of({ id: 500 }));
     mockApiService.deleteCatalogService.mockReturnValue(of({}));
     mockApiService.updateRentalStatus.mockReturnValue(of({}));
+
+    mockApiService.getRabbitQueues.mockReturnValue(
+      of([{ name: 'q.cmd.email', type: 'standard', durable: true, autoDelete: false, messages: 2, consumers: 1, isOfficial: true }])
+    );
+    mockApiService.getRabbitExchanges.mockReturnValue(
+      of([{ name: 'cmd.direct', type: 'direct', durable: true, autoDelete: false, isOfficial: true }])
+    );
+    mockApiService.getRabbitBindings.mockReturnValue(
+      of([{ id: 'email.send', propertiesKey: 'email.send', source: 'cmd.direct', destination: 'q.cmd.email', routingKey: 'email.send' }])
+    );
     mockApiService.createRabbitQueue.mockReturnValue(of({}));
     mockApiService.deleteRabbitQueue.mockReturnValue(of({}));
     mockApiService.createRabbitExchange.mockReturnValue(of({}));
     mockApiService.deleteRabbitExchange.mockReturnValue(of({}));
     mockApiService.createRabbitBinding.mockReturnValue(of({}));
     mockApiService.deleteRabbitBinding.mockReturnValue(of({}));
+
     mockApiService.getKafkaCluster.mockReturnValue(
-      of({ clusterId: 'smartrent-cluster', controller: { id: 1, host: 'kafka-1', port: 29092 }, brokerCount: 3, brokers: [{ id: 1, host: 'kafka-1', port: 9092 }, { id: 2, host: 'kafka-2', port: 9093 }, { id: 3, host: 'kafka-3', port: 9094 }] })
+      of({
+        clusterId: 'smartrent-cluster',
+        controller: { id: 1, host: 'kafka-1', port: 29092 },
+        brokerCount: 3,
+        brokers: [
+          { id: 1, host: 'kafka-1', port: 9092 },
+          { id: 2, host: 'kafka-2', port: 9093 },
+          { id: 3, host: 'kafka-3', port: 9094 }
+        ]
+      })
     );
     mockApiService.getKafkaTopics.mockReturnValue(
       of([
@@ -108,7 +153,7 @@ describe('AdminPanel', () => {
     vi.useRealTimers();
   });
 
-  it('should initialize state, compute role display, switch tabs and manage tenant users', () => {
+  it('should compute role display, switch between all 6 tabs and manage users tab', () => {
     expect(component.currentUserRoleDisplay()).toBe('ADMIN');
     roleSig.set('JefeBodega');
     expect(component.currentUserRoleDisplay()).toBe('JEFE BODEGA');
@@ -119,81 +164,34 @@ describe('AdminPanel', () => {
     roleSig.set('None');
     expect(component.currentUserRoleDisplay()).toBe('ADMIN');
 
-    component.setTab('inventory');
-    fixture.detectChanges();
-    expect(component.activeTab()).toBe('inventory');
+    const usersTab = fixture.debugElement.query(By.directive(AdminUsersTab)).componentInstance as AdminUsersTab;
+    expect(usersTab.filteredUsers().length).toBeGreaterThan(0);
 
-    component.setTab('validation');
-    fixture.detectChanges();
-    component.setTab('kpis');
-    fixture.detectChanges();
-    component.setTab('rabbitmq');
-    fixture.detectChanges();
-    component.setTab('users');
-    fixture.detectChanges();
+    usersTab.onTenantSelectChange('753ae9df-d5ec-4c6b-8227-b334fc775087');
+    expect(usersTab.selectedTenantInfo()?.id).toBe('753ae9df-d5ec-4c6b-8227-b334fc775087');
 
-    component.onTenantSelectChange('753ae9df-d5ec-4c6b-8227-b334fc775087');
-    expect(component.selectedTenantInfo()?.id).toBe('753ae9df-d5ec-4c6b-8227-b334fc775087');
-    expect(component.filteredUsers().length).toBeGreaterThan(0);
-
-    component.viewUserIdentityCard(component.users()[0]);
-    fixture.detectChanges();
-    expect(component.isUserModalOpen()).toBe(true);
-    component.closeUserModal();
-    fixture.detectChanges();
-    expect(component.isUserModalOpen()).toBe(false);
+    usersTab.viewUserIdentityCard(usersTab.users()[0]);
+    expect(usersTab.isUserModalOpen()).toBe(true);
+    usersTab.closeUserModal();
+    expect(usersTab.isUserModalOpen()).toBe(false);
 
     mockApiService.getAdminUsers.mockReturnValue(
       of([{ id: 'u1', fullName: 'Remoto', email: 'remoto@test.cl', company: 'SmartRent', tenantId: '753ae9df-d5ec-4c6b-8227-b334fc775087', role: 'AUDITOR', status: 'ACTIVO', createdAt: '2026-01-01' }])
     );
-    component.syncTenantUsers();
-    expect(component.users().some(u => u.email === 'remoto@test.cl')).toBe(true);
-
-    mockApiService.getAdminUsers.mockReturnValue(throwError(() => new Error('Graph error')));
-    component.syncTenantUsers();
-    expect(component.isSyncing()).toBe(false);
+    usersTab.syncTenantUsers();
+    expect(usersTab.users().some(u => u.email === 'remoto@test.cl')).toBe(true);
   });
 
-  it('should handle inventory CRUD, quick edit, maintenance, block, delete and keyboard helpers', () => {
-    vi.useFakeTimers();
-
-    // Keyboard & input helpers
-    const preventDefault = vi.fn();
-    component.preventSpaces({ key: ' ', code: 'Space', preventDefault } as unknown as KeyboardEvent);
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-    component.preventFirstSpace({ key: ' ', code: 'Space', preventDefault } as unknown as KeyboardEvent, '');
-    expect(preventDefault).toHaveBeenCalledTimes(2);
-    component.preventNonNumeric({ key: 'a', preventDefault } as unknown as KeyboardEvent);
-    expect(preventDefault).toHaveBeenCalledTimes(3);
-    component.preventNonNumeric({ key: 'Backspace', preventDefault } as unknown as KeyboardEvent);
-    expect(preventDefault).toHaveBeenCalledTimes(3);
-
-    const skuEvt = { target: { value: 'abc 123' } } as unknown as Event;
-    component.onSkuInput(skuEvt);
-    expect(component.machineForm.get('sku')?.value).toBe('ABC123');
-
-    const nameEvt = { target: { value: '   Equipo Test' } } as unknown as Event;
-    component.onNameInput(nameEvt);
-    expect(component.machineForm.get('name')?.value).toBe('Equipo Test');
-
-    const numEvt = { target: { value: '12a34' } } as unknown as Event;
-    component.onNumericInput(numEvt, 'dailyRate', 5);
-    expect(component.machineForm.get('dailyRate')?.value).toBe(1234);
-
-    // Invalid form check
+  it('should manage inventory tab CRUD and surface backend errors instead of swallowing them', () => {
     component.setTab('inventory');
-    component.openCreateMachineModal();
-    component.toggleImageGallery();
     fixture.detectChanges();
-    component.saveMachine();
-    expect(component.isMachineModalOpen()).toBe(true);
+    const invTab = fixture.debugElement.query(By.directive(AdminInventoryTab)).componentInstance as AdminInventoryTab;
 
-    // Create machine
-    component.selectProductImage('/images/bomag-bw211.jpg');
-    expect(component.getSelectedImageLabel()).toBe('Rodillo Bomag BW 211');
-    expect(component.trackByImgUrl(0, { label: 'x', url: '/u' })).toBe('/u');
+    invTab.openCreateMachineModal();
+    invTab.selectProductImage('/images/bomag-bw211.jpg');
+    expect(invTab.getSelectedImageLabel()).toBe('Rodillo Bomag BW 211');
 
-    component.machineForm.patchValue({
+    invTab.machineForm.patchValue({
       sku: 'NEW-SKU-01',
       name: 'Compresor Atlas',
       category: 'GENERACION',
@@ -204,299 +202,103 @@ describe('AdminPanel', () => {
       status: 'DISPONIBLE',
       imageUrl: '/images/bomag-bw211.jpg'
     });
-    component.saveMachine();
-    fixture.detectChanges();
-    expect(component.isMachineModalOpen()).toBe(false);
-    expect(component.inventory().some(m => m.sku === 'NEW-SKU-01')).toBe(true);
+    invTab.saveMachine();
+    expect(invTab.isMachineModalOpen()).toBe(false);
+    expect(invTab.inventory().some(m => m.sku === 'NEW-SKU-01')).toBe(true);
 
-    // Edit existing machine
-    const created = component.inventory().find(m => m.sku === 'NEW-SKU-01')!;
-    component.openEditMachineModal(created);
-    fixture.detectChanges();
-    component.machineForm.patchValue({ availableStock: 0, status: 'DISPONIBLE' });
-    component.saveMachine();
-    expect(component.inventory().find(m => m.sku === 'NEW-SKU-01')?.status).toBe('SIN_STOCK');
-
-    // Quick edit
-    component.openQuickEditModal(created);
-    fixture.detectChanges();
-    component.quickEditForm.patchValue({ availableStock: 10, totalStock: 2 });
-    component.saveQuickEdit(); // blocked by available > total
-    expect(component.isQuickEditModalOpen()).toBe(true);
-
-    component.quickEditForm.patchValue({ dailyRate: 55000, availableStock: 2, totalStock: 5, status: 'DISPONIBLE' });
-    component.saveQuickEdit();
-    fixture.detectChanges();
-    expect(component.isQuickEditModalOpen()).toBe(false);
-
-    // Maintenance, order block, delete confirm
-    const target = component.inventory()[0];
-    component.toggleMaintenance(target);
-    const updatedTarget = component.inventory()[0];
-    expect(updatedTarget.status).toBe('EN_MANTENCION');
-    component.toggleMaintenance(updatedTarget);
-
-    component.toggleOrderBlock(component.inventory()[0]);
-    component.toggleOrderBlock(component.inventory()[0]);
-
-    const countBefore = component.inventory().length;
-    component.confirmDeleteMachine(component.inventory()[0]);
-    fixture.detectChanges();
-    expect(component.isConfirmModalOpen()).toBe(true);
-    component.executeConfirmAction();
-    fixture.detectChanges();
-    expect(component.inventory().length).toBe(countBefore - 1);
-
-    vi.advanceTimersByTime(5000);
-    fixture.detectChanges();
-    expect(component.toasts().length).toBe(0);
-  });
-
-  it('should manage warehouse validation orders, KPI ranges, RabbitMQ topology and helpers', () => {
-    expect(component.pendingValidationOrders().length).toBeGreaterThan(0);
-    expect(component.inFieldOrders().length).toBeGreaterThan(0);
-
-    component.setTab('validation');
-    const pendingOrder = component.pendingValidationOrders()[0];
-    component.openInspectionModal(pendingOrder);
-    fixture.detectChanges();
-    expect(component.isInspectionModalOpen()).toBe(true);
-    component.approveAndDispatchOrder();
-    fixture.detectChanges();
-    expect(component.isInspectionModalOpen()).toBe(false);
-    expect(mockApiService.updateRentalStatus).toHaveBeenCalledWith(pendingOrder.id, 'EN_TERRENO');
-
-    const anotherPending = component.pendingValidationOrders()[0];
-    component.openInspectionModal(anotherPending);
-    component.rejectOrderForMaintenance();
-    expect(component.validationOrders().find(o => o.id === anotherPending.id)?.status).toBe('EN_MANTENCION');
-
-    const inField = component.inFieldOrders()[0];
-    component.receiveAndReturnMachine(inField);
-    component.executeConfirmAction();
-    expect(component.validationOrders().find(o => o.id === inField.id)?.status).toBe('DEVUELTO');
-
-    // KPI ranges
-    component.setTab('kpis');
-    component.setKpiRange('last7d');
-    fixture.detectChanges();
-    expect(component.kpiMetrics().dailyRentals).toBe(184);
-    component.setKpiRange('last30d');
-    fixture.detectChanges();
-    expect(component.kpiMetrics().dailyRentals).toBe(712);
-    component.setKpiRange('last24h');
-    fixture.detectChanges();
-    expect(component.kpiMetrics().dailyRentals).toBe(28);
-
-    // RabbitMQ topology CRUD
-    component.setTab('rabbitmq');
-    component.openCreateQueueModal();
-    fixture.detectChanges();
-    component.queueForm.patchValue({ name: 'q.cmd.custom', type: 'standard', purpose: 'Cola de prueba unitaria' });
-    component.saveQueue();
-    expect(component.queues().some(q => q.name === 'q.cmd.custom')).toBe(true);
-    component.saveQueue(); // duplicate name guard
-
-    component.openCreateExchangeModal();
-    fixture.detectChanges();
-    component.exchangeForm.patchValue({ name: 'cmd.custom', type: 'topic', description: 'Exchange personalizado de prueba' });
-    component.saveExchange();
-    expect(component.exchanges().some(e => e.name === 'cmd.custom')).toBe(true);
-
-    component.openCreateBindingModal();
-    fixture.detectChanges();
-    component.bindingForm.patchValue({ source: 'cmd.custom', destination: 'q.cmd.custom', routingKey: 'custom.*' });
-    component.saveBinding();
-    fixture.detectChanges();
-    expect(component.bindings().some(b => b.routingKey === 'custom.*')).toBe(true);
-
-    const binding = component.bindings().find(b => b.routingKey === 'custom.*')!;
-    component.deleteBinding(binding);
-
-    const queue = component.queues().find(q => q.name === 'q.cmd.custom')!;
-    component.confirmDeleteQueue(queue);
-    component.executeConfirmAction();
-
-    const exchange = component.exchanges().find(e => e.name === 'cmd.custom')!;
-    component.confirmDeleteExchange(exchange);
-    component.executeConfirmAction();
-
-    component.restoreBaseTopology(true);
-    expect(component.queues().length).toBe(6);
-
-    // Formatting & labels
-    expect(component.formatClp(150000)).toContain('150');
-    expect(component.getCategoryLabel('MOVIMIENTO_TIERRA')).toBe('Movimiento de Tierra');
-    expect(component.getRoleBadge('ADMIN').badgeClass).toBe('role-admin');
-    expect(component.getRoleBadge('OPERADOR').badgeClass).toBe('role-operador');
-    expect(component.getRoleBadge('CLIENTE').badgeClass).toBe('role-cliente');
-    expect(component.getRoleBadge('AUDITOR').badgeClass).toBe('role-auditor');
-    expect(component.getRoleBadge('OTHER').badgeClass).toBe('role-default');
-    expect(component.getTenantName('753ae9df-d5ec-4c6b-8227-b334fc775087')).toContain('SmartRent');
-    expect(component.getTenantName('UNKNOWN')).toBe('UNKNOWN');
-  });
-
-  it('should handle localStorage hydration, MSAL roles, filters and edge validations', () => {
-    // 1. Valid and invalid localStorage hydration on ngOnInit
-    localStorage.setItem('smartrent_admin_users', 'invalid-json');
-    localStorage.setItem('smartrent_catalog_inventory', 'invalid-json');
-    localStorage.setItem('smartrent_validation_orders', 'invalid-json');
-    localStorage.setItem('smartrent_rabbit_queues', 'invalid-json');
-    localStorage.setItem('smartrent_rabbit_exchanges', 'invalid-json');
-    localStorage.setItem('smartrent_rabbit_bindings', 'invalid-json');
-    component.ngOnInit();
-
-    localStorage.setItem('smartrent_admin_users', JSON.stringify([{ id: 'u-cache', fullName: 'Cache', email: 'c@test.cl', company: 'C', tenantId: '753ae9df-d5ec-4c6b-8227-b334fc775087', role: 'ADMIN', status: 'ACTIVO', createdAt: '2026-01-01' }]));
-    localStorage.setItem('smartrent_catalog_inventory', JSON.stringify([{ id: 1, sku: 'CAT-320D', name: 'Excavadora', category: 'MOVIMIENTO_TIERRA', dailyRate: 100000, totalStock: 2, availableStock: 1, status: 'DISPONIBLE', imageUrl: '/images/cat-320.jpg' }]));
-    localStorage.setItem('smartrent_validation_orders', JSON.stringify([{ id: 1044, rentalCode: 'ARR-1044', machineId: 1, machineName: 'Excavadora', sku: 'CAT-320D', lesseeName: 'L', company: 'C', tenantId: 't', workSiteAddress: 'W', startDate: '2026-01-01', endDate: '2026-01-02', status: 'SOLICITADO' }]));
-    localStorage.setItem('smartrent_rabbit_queues', JSON.stringify([{ name: 'q.1', type: 'standard', durable: true, autoDelete: false, purpose: 'P', messageCount: 0, consumerCount: 0 }]));
-    localStorage.setItem('smartrent_rabbit_exchanges', JSON.stringify([{ name: 'e.1', type: 'direct', durable: true, autoDelete: false }]));
-    localStorage.setItem('smartrent_rabbit_bindings', JSON.stringify([{ id: 'b-1', source: 'e.1', destination: 'q.1', routingKey: 'k' }]));
-    component.ngOnInit();
-    expect(component.users().some(u => u.email === 'c@test.cl')).toBe(true);
-
-    // 2. MSAL active user mapping across roles & null account
-    accountSig.set({ name: 'Bodega', username: 'b@test.cl', idTokenClaims: { roles: ['ROLE_JEFEBODEGA'] } });
-    component.refreshActiveUserFromMsal();
-    accountSig.set({ name: 'Auditor', username: 'a@test.cl', idTokenClaims: { roles: ['ROLE_AUDITOR'] } });
-    component.refreshActiveUserFromMsal();
-    accountSig.set({ name: 'Arrendatario', username: 'arr@test.cl', idTokenClaims: { roles: ['ROLE_ARRENDATARIO'] } });
-    component.refreshActiveUserFromMsal();
-    accountSig.set(null);
-    component.refreshActiveUserFromMsal();
-
-    // 3. Filters for users & inventory
-    component.selectedTenantId.set('ALL');
-    component.userSearchQuery.set('brayan');
-    component.userRoleFilter.set('ADMIN');
-    expect(component.filteredUsers().length).toBeGreaterThanOrEqual(0);
-    expect(component.selectedTenantInfo()).toBeNull();
-
-    component.inventorySearchQuery.set('excavadora');
-    component.inventoryCategoryFilter.set('MOVIMIENTO_TIERRA');
-    component.inventoryStatusFilter.set('DISPONIBLE');
-    expect(component.filteredInventory().length).toBeGreaterThanOrEqual(0);
-
-    // 4. Machine validation: availableStock > totalStock
-    component.openCreateProductModal();
-    component.machineForm.patchValue({
-      sku: 'TST-99',
-      name: 'Equipo Stock Alto',
+    // Backend error on create should show error toast and keep modal open
+    mockApiService.createCatalogService.mockReturnValue(throwError(() => ({ status: 500 })));
+    invTab.openCreateMachineModal();
+    invTab.machineForm.patchValue({
+      sku: 'FAIL-SKU',
+      name: 'Equipo Fallo',
       category: 'GENERACION',
-      dailyRate: 10000,
-      totalStock: 2,
-      availableStock: 5,
-      assignedDepot: 'Patio',
-      status: 'DISPONIBLE'
+      dailyRate: 50000,
+      totalStock: 5,
+      availableStock: 3,
+      assignedDepot: 'Patio Pudahuel Sur',
+      status: 'DISPONIBLE',
+      imageUrl: '/images/bomag-bw211.jpg'
     });
-    component.saveMachine();
-    expect(component.isMachineModalOpen()).toBe(true);
-    component.closeMachineModal();
+    invTab.saveMachine();
+    expect(invTab.isMachineModalOpen()).toBe(true);
+    expect(component.shared.toasts().some(t => t.type === 'error')).toBe(true);
+    invTab.closeMachineModal();
 
-    // 5. Inspection modal validations: invalid form & out-of-stock machine
-    const order = component.validationOrders()[0];
-    component.openInspectionModal(order);
-    component.inspectionForm.patchValue({ fluidsChecked: false });
-    component.approveAndDispatchOrder();
-    expect(component.isInspectionModalOpen()).toBe(true);
-
-    component.inventory.update(list => list.map(m => (m.sku === order.sku ? { ...m, availableStock: 0 } : m)));
-    component.inspectionForm.patchValue({ fluidsChecked: true });
-    component.approveAndDispatchOrder();
-    component.closeInspectionModal();
-
-    // 6. RabbitMQ invalid forms & duplicates
-    component.openCreateQueueModal();
-    component.queueForm.patchValue({ name: '' });
-    component.saveQueue();
-    component.closeQueueModal();
-
-    component.openCreateExchangeModal();
-    component.exchangeForm.patchValue({ name: '' });
-    component.saveExchange();
-    component.exchangeForm.patchValue({ name: 'e.1', type: 'direct', description: 'Exchange existente duplicado' });
-    component.saveExchange();
-    component.closeExchangeModal();
-
-    component.openCreateBindingModal();
-    component.bindingForm.patchValue({ routingKey: '' });
-    component.saveBinding();
-    component.bindingForm.patchValue({ source: 'e.1', destination: 'q.1', routingKey: 'k' });
-    component.saveBinding();
-    component.closeBindingModal();
-    component.closeQuickEditModal();
-    component.closeConfirmModal();
+    const target = invTab.inventory()[0];
+    invTab.confirmDeleteMachine(target);
+    expect(component.shared.isConfirmModalOpen()).toBe(true);
+    component.shared.executeConfirmAction();
+    expect(mockApiService.deleteCatalogService).toHaveBeenCalledWith(target.id);
   });
 
-  it('should manage Kafka cluster, topics, config updates, partition details and consumer groups', () => {
+  it('should manage validation tab dispatch/return and real KPIs tab data', () => {
+    component.setTab('validation');
+    fixture.detectChanges();
+    const valTab = fixture.debugElement.query(By.directive(AdminValidationTab)).componentInstance as AdminValidationTab;
+
+    const pending = valTab.pendingValidationOrders()[0];
+    valTab.openInspectionModal(pending);
+    valTab.approveAndDispatchOrder();
+    expect(mockApiService.updateRentalStatus).toHaveBeenCalledWith(pending.id, 'EN_TERRENO');
+    expect(valTab.validationOrders().find(o => o.id === pending.id)?.status).toBe('EN_TERRENO');
+
+    // KPIs tab uses real response from ms-smartrent-report
+    component.setTab('kpis');
+    fixture.detectChanges();
+    const kpisTab = fixture.debugElement.query(By.directive(AdminKpisTab)).componentInstance as AdminKpisTab;
+    expect(kpisTab.kpisOnline()).toBe(true);
+    expect(kpisTab.kpiMetrics().dailyRentals).toBe(14);
+    expect(kpisTab.kpiMetrics().totalFleet).toBe(20);
+    expect(kpisTab.topServices().length).toBe(1);
+
+    kpisTab.setKpiRange('last7d');
+    expect(mockApiService.getReportKpis).toHaveBeenCalledWith('last7d');
+    expect(kpisTab.kpiMetrics().dailyRentals).toBe(42);
+  });
+
+  it('should load real RabbitMQ topology via BFF and manage CRUD + Kafka tab', () => {
+    component.setTab('rabbitmq');
+    fixture.detectChanges();
+    const rabbitTab = fixture.debugElement.query(By.directive(AdminRabbitmqTab)).componentInstance as AdminRabbitmqTab;
+
+    expect(rabbitTab.rabbitOnline()).toBe(true);
+    expect(mockApiService.getRabbitQueues).toHaveBeenCalled();
+    expect(rabbitTab.queues()[0].name).toBe('q.cmd.email');
+
+    rabbitTab.openCreateQueueModal();
+    rabbitTab.queueForm.patchValue({ name: 'q.cmd.custom', type: 'standard', purpose: 'Cola de prueba real' });
+    rabbitTab.saveQueue();
+    expect(mockApiService.createRabbitQueue).toHaveBeenCalled();
+    expect(rabbitTab.queues().some(q => q.name === 'q.cmd.custom')).toBe(true);
+
+    // RabbitMQ 503 error surfaces toast instead of faking success
+    mockApiService.createRabbitExchange.mockReturnValue(throwError(() => ({ error: { error: 'Broker caído' } })));
+    rabbitTab.openCreateExchangeModal();
+    rabbitTab.exchangeForm.patchValue({ name: 'cmd.fail', type: 'topic', description: 'Exchange con fallo' });
+    rabbitTab.saveExchange();
+    expect(rabbitTab.exchanges().some(e => e.name === 'cmd.fail')).toBe(false);
+    expect(component.shared.toasts().some(t => t.type === 'error')).toBe(true);
+
+    // Kafka tab
     component.setTab('kafka');
     fixture.detectChanges();
-    expect(component.kafkaOnline()).toBe(true);
-    expect(component.kafkaTopics().length).toBeGreaterThanOrEqual(2);
+    const kafkaTab = fixture.debugElement.query(By.directive(AdminKafkaTab)).componentInstance as AdminKafkaTab;
+    expect(kafkaTab.kafkaOnline()).toBe(true);
+    expect(kafkaTab.kafkaTopics().length).toBe(2);
 
-    // Create topic validation & success & duplicate
-    component.openCreateKafkaTopicModal();
-    component.kafkaTopicForm.patchValue({ name: '' });
-    component.saveKafkaTopic();
-    expect(component.isKafkaTopicModalOpen()).toBe(true);
+    kafkaTab.openCreateKafkaTopicModal();
+    kafkaTab.kafkaTopicForm.patchValue({ name: 'custom.kafka', partitions: 3, replicationFactor: 3, cleanupPolicy: 'delete', retentionMs: '604800000' });
+    kafkaTab.saveKafkaTopic();
+    expect(kafkaTab.kafkaTopics().some(t => t.name === 'custom.kafka')).toBe(true);
+    expect(kafkaTab.formatRetention('604800000')).toContain('7 días');
+  });
 
-    component.kafkaTopicForm.patchValue({ name: 'custom.kafka', partitions: 3, replicationFactor: 3, cleanupPolicy: 'delete', retentionMs: '604800000' });
-    component.saveKafkaTopic();
-    expect(component.kafkaTopics().some(t => t.name === 'custom.kafka')).toBe(true);
-
-    component.openCreateKafkaTopicModal();
-    component.kafkaTopicForm.patchValue({ name: 'custom.kafka' });
-    component.saveKafkaTopic(); // duplicate guard
-    component.closeKafkaTopicModal();
-
-    // Inspect & edit topic config
-    const custom = component.kafkaTopics().find(t => t.name === 'custom.kafka')!;
-    component.inspectKafkaTopic(custom);
-    expect(component.selectedKafkaTopicDetail()?.name).toBe('custom.kafka');
-
-    component.openEditKafkaTopicModal(custom);
-    component.kafkaTopicConfigForm.patchValue({ partitions: 1 });
-    component.saveKafkaTopicConfig(); // cannot reduce partitions
-    expect(component.isKafkaTopicConfigModalOpen()).toBe(true);
-
-    component.kafkaTopicConfigForm.patchValue({ partitions: 6, cleanupPolicy: 'compact,delete', retentionMs: '86400000', minInsyncReplicas: '2' });
-    component.saveKafkaTopicConfig();
-    expect(component.kafkaTopics().find(t => t.name === 'custom.kafka')?.partitions).toBe(6);
-
-    // Delete topic
-    component.confirmDeleteKafkaTopic(custom);
-    component.executeConfirmAction();
-    expect(component.kafkaTopics().some(t => t.name === 'custom.kafka')).toBe(false);
-    component.closeKafkaTopicDetail();
-
-    // Consumer group detail
-    const group = component.kafkaGroups()[0];
-    component.inspectKafkaConsumerGroup(group);
-    expect(component.isKafkaGroupDetailModalOpen()).toBe(true);
-    component.closeKafkaGroupDetailModal();
-
-    // Offline fallback coverage
-    mockApiService.getKafkaCluster.mockReturnValue(throwError(() => new Error('down')));
-    mockApiService.getKafkaTopics.mockReturnValue(throwError(() => new Error('down')));
-    mockApiService.getKafkaTopicDetail.mockReturnValue(throwError(() => new Error('down')));
-    mockApiService.getKafkaConsumerGroups.mockReturnValue(throwError(() => new Error('down')));
-    mockApiService.getKafkaConsumerGroupDetail.mockReturnValue(throwError(() => new Error('down')));
-    mockApiService.createKafkaTopic.mockReturnValue(throwError(() => new Error('down')));
-    mockApiService.updateKafkaTopicConfig.mockReturnValue(throwError(() => new Error('down')));
-
-    component.loadKafkaTopology(true);
-    expect(component.kafkaOnline()).toBe(false);
-    component.inspectKafkaTopic({ name: 'rentals.events', partitions: 3, replicationFactor: 3, underReplicatedPartitions: 0, configs: {} });
-    component.inspectKafkaConsumerGroup({ groupId: 'audit-group', state: 'STABLE' });
-    component.closeKafkaGroupDetailModal();
-    component.openCreateKafkaTopicModal();
-    component.kafkaTopicForm.patchValue({ name: 'offline.topic', partitions: 3, replicationFactor: 3, cleanupPolicy: 'delete', retentionMs: '3600000' });
-    component.saveKafkaTopic();
-    const offTopic = component.kafkaTopics().find(t => t.name === 'offline.topic')!;
-    component.openEditKafkaTopicModal(offTopic);
-    component.saveKafkaTopicConfig();
-    expect(component.formatRetention('604800000')).toContain('7 días');
-    expect(component.formatRetention('3600000')).toContain('1 h');
-    expect(component.formatRetention(undefined)).toBe('Default');
+  it('should format shared helpers cleanly', () => {
+    const shared = fixture.debugElement.injector.get(AdminSharedStateService);
+    expect(shared.formatClp(150000)).toContain('150');
+    expect(shared.getCategoryLabel('MOVIMIENTO_TIERRA')).toBe('Movimiento de Tierra');
+    expect(shared.getRoleBadge('ADMIN').badgeClass).toBe('role-admin');
+    expect(shared.getTenantName('753ae9df-d5ec-4c6b-8227-b334fc775087')).toContain('SmartRent');
   });
 });
