@@ -125,10 +125,20 @@ export class Reports implements OnInit {
             ]
           };
         }
+        if (data?.catalogSummary?.trackedMachines) {
+          const total = data.catalogSummary.trackedMachines;
+          const avail = data.catalogSummary.availableMachinesCount ?? 0;
+          const active = Math.max(0, total - avail);
+          this.kpiSummary = {
+            ...this.kpiSummary,
+            totalFleetUnits: total,
+            activeFleetUnits: active,
+            fleetUtilizationRate: total > 0 ? Number(((active / total) * 100).toFixed(1)) : 0
+          };
+        }
         this.cdr.detectChanges();
       },
       error: () => {
-        // Mantiene dataset industrial
         this.cdr.detectChanges();
       }
     });

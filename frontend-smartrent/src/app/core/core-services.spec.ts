@@ -46,13 +46,21 @@ describe('Core Services, Guards, Interceptors & Components', () => {
   });
 
   describe('LoadingService', () => {
-    it('should toggle loading state with show and hide', () => {
+    it('should track concurrent requests with show, hide and reset', () => {
       TestBed.configureTestingModule({});
       const service = TestBed.inject(LoadingService);
       expect(service.isLoading()).toBe(false);
       service.show();
+      service.show();
       expect(service.isLoading()).toBe(true);
       service.hide();
+      expect(service.isLoading()).toBe(true);
+      service.hide();
+      expect(service.isLoading()).toBe(false);
+      service.hide();
+      expect(service.isLoading()).toBe(false);
+      service.show();
+      service.reset();
       expect(service.isLoading()).toBe(false);
     });
   });
@@ -319,7 +327,8 @@ describe('Core Services, Guards, Interceptors & Components', () => {
       let kpi: any;
       apiService.getKpis().subscribe(res => (kpi = res));
       httpMock.expectOne(`${apiService.baseUrl}/reports/kpis`).flush({ dailyRentals: 9 });
-      expect(kpi.rentalsPerDay[0]).toBe(9);
+      expect(kpi.rentalsPerDay[6]).toBe(9);
+      expect(kpi.dailyRentals).toBe(9);
 
       apiService.getKpis().subscribe(res => (kpi = res));
       httpMock.expectOne(`${apiService.baseUrl}/reports/kpis`).flush({ rentalsPerDay: [1, 2], labels: ['L', 'M'] });
@@ -399,6 +408,9 @@ describe('Core Services, Guards, Interceptors & Components', () => {
       apiService.getAuditTimeline().subscribe();
       httpMock.expectOne(`${apiService.baseUrl}/audit/events`).flush([]);
 
+      apiService.getCart().subscribe();
+      httpMock.expectOne(`${apiService.baseUrl}/cart`).flush({ items: [] });
+
       apiService.syncCart([]).subscribe();
       httpMock.expectOne(`${apiService.baseUrl}/cart/sync`).flush({});
 
@@ -407,6 +419,9 @@ describe('Core Services, Guards, Interceptors & Components', () => {
 
       apiService.processCheckout({ type: 'EXPRESS' }).subscribe();
       httpMock.expectOne(`${apiService.baseUrl}/checkout/process`).flush({});
+
+      apiService.getMyOrders().subscribe();
+      httpMock.expectOne(`${apiService.baseUrl}/checkout/orders`).flush([]);
     });
   });
 

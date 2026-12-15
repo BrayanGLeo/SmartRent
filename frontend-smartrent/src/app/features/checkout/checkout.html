@@ -84,6 +84,10 @@
           </div>
         </header>
 
+        <div class="alert-error-banner" *ngIf="submitError" role="alert" style="margin-bottom: 1rem; padding: 0.875rem 1rem; border-radius: 6px; border: 1px solid #dc2626; background: #fef2f2; color: #991b1b; font-weight: 500;">
+          {{ submitError }}
+        </div>
+
         <!-- PASO 1: DATOS COMERCIALES -->
         <div class="step-panel-industrial" *ngIf="step === 1">
           <form [formGroup]="customerForm" (ngSubmit)="nextStep()">
