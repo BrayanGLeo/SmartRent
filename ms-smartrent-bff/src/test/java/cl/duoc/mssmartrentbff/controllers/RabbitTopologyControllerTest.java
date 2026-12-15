@@ -1,62 +1,87 @@
 package cl.duoc.mssmartrentbff.controllers;
 
+import cl.duoc.mssmartrentbff.services.RabbitAdminService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 class RabbitTopologyControllerTest {
 
-    private final RabbitTopologyController controller = new RabbitTopologyController();
+    @Mock
+    private RabbitAdminService rabbitAdminService;
+
+    @InjectMocks
+    private RabbitTopologyController controller;
 
     @Test
-    void queuesCrud_ShouldCreateAndDeleteQueue() {
-        ResponseEntity<List<Map<String, Object>>> initial = controller.getQueues();
-        List<Map<String, Object>> initialBody = Objects.requireNonNull(initial.getBody());
-        int initialCount = initialBody.size();
+    void queuesCrud_ShouldDelegateToRabbitAdminService() {
+        List<Map<String, Object>> queues = List.of(Map.of("name", "q.cmd.email", "durable", true));
+        when(rabbitAdminService.listQueues()).thenReturn(queues);
 
-        Map<String, Object> newQueue = Map.of("name", "q.cmd.test", "type", "standard", "durable", true);
-        controller.createQueue(newQueue);
-        assertEquals(initialCount + 1, Objects.requireNonNull(controller.getQueues().getBody()).size());
+        ResponseEntity<Object> listResp = controller.getQueues();
+        assertEquals(HttpStatus.OK, listResp.getStatusCode());
+        assertEquals(queues, listResp.getBody());
 
-        controller.deleteQueue("q.cmd.test");
-        assertEquals(initialCount, Objects.requireNonNull(controller.getQueues().getBody()).size());
+        Map<String, Object> req = Map.of("name", "q.cmd.test", "durable", true);
+        when(rabbitAdminService.createQueue(req)).thenReturn(req);
+
+        ResponseEntity<Object> createResp = controller.createQueue(req);
+        assertEquals(HttpStatus.CREATED, createResp.getStatusCode());
+        assertEquals(req, createResp.getBody());
+
+        ResponseEntity<Object> deleteResp = controller.deleteQueue("q.cmd.test");
+        assertEquals(HttpStatus.NO_CONTENT, deleteResp.getStatusCode());
+        verify(rabbitAdminService).deleteQueue("q.cmd.test");
     }
 
     @Test
-    void exchangesAndBindingsCrud_ShouldCreateAndDelete() {
-        int initialExchanges = Objects.requireNonNull(controller.getExchanges().getBody()).size();
-        controller.createExchange(Map.of("name", "cmd.custom", "type", "topic"));
-        assertEquals(initialExchanges + 1, Objects.requireNonNull(controller.getExchanges().getBody()).size());
+    void exchangesAndBindingsCrud_ShouldDelegateToRabbitAdminService() {
+        when(rabbitAdminService.listExchanges(false)).thenReturn(List.of(Map.of("name", "cmd.direct")));
+        assertEquals(HttpStatus.OK, controller.getExchanges(false).getStatusCode());
 
-        int initialBindings = Objects.requireNonNull(controller.getBindings().getBody()).size();
-        controller.createBinding(Map.of("id", "b-custom", "source", "cmd.custom", "destination", "q.cmd.email", "routingKey", "email.#"));
-        assertEquals(initialBindings + 1, Objects.requireNonNull(controller.getBindings().getBody()).size());
+        Map<String, Object> exReq = Map.of("name", "cmd.custom", "type", "topic");
+        when(rabbitAdminService.createExchange(exReq)).thenReturn(exReq);
+        assertEquals(HttpStatus.CREATED, controller.createExchange(exReq).getStatusCode());
 
-        controller.deleteBinding(Map.of("id", "b-custom"));
-        assertEquals(initialBindings, Objects.requireNonNull(controller.getBindings().getBody()).size());
+        assertEquals(HttpStatus.NO_CONTENT, controller.deleteExchange("cmd.custom").getStatusCode());
+        verify(rabbitAdminService).deleteExchange("cmd.custom");
 
-        controller.deleteExchange("cmd.custom");
-        assertEquals(initialExchanges, Objects.requireNonNull(controller.getExchanges().getBody()).size());
+        when(rabbitAdminService.listBindings()).thenReturn(List.of(Map.of("source", "cmd.direct")));
+        assertEquals(HttpStatus.OK, controller.getBindings().getStatusCode());
+
+        Map<String, Object> bindReq = Map.of("source", "cmd.direct", "destination", "q.cmd.email", "routingKey", "email.send");
+        when(rabbitAdminService.createBinding(bindReq)).thenReturn(bindReq);
+        assertEquals(HttpStatus.CREATED, controller.createBinding(bindReq).getStatusCode());
+
+        assertEquals(HttpStatus.NO_CONTENT, controller.deleteBinding(bindReq).getStatusCode());
+        verify(rabbitAdminService).deleteBinding(bindReq);
     }
 
     @Test
-    void nullInputsAndAttributeBasedDeleteBinding_ShouldBeHandledSafely() {
-        assertTrue(Objects.requireNonNull(controller.createQueue(null).getBody()).isEmpty());
-        assertTrue(Objects.requireNonNull(controller.createExchange(null).getBody()).isEmpty());
-        assertTrue(Objects.requireNonNull(controller.createBinding(null).getBody()).isEmpty());
-        assertEquals(204, controller.deleteBinding(null).getStatusCode().value());
+    void errorHandling_ShouldMapValidation400NotFound404AndBrokerDown503() {
+        when(rabbitAdminService.createQueue(any())).thenThrow(new IllegalArgumentException("Nombre inválido"));
+        assertEquals(HttpStatus.BAD_REQUEST, controller.createQueue(Map.of()).getStatusCode());
 
-        int before = Objects.requireNonNull(controller.getBindings().getBody()).size();
-        controller.deleteBinding(Map.of(
-                "source", "cmd.direct",
-                "destination", "q.cmd.email",
-                "routingKey", "email.send"
-        ));
-        assertEquals(before - 1, Objects.requireNonNull(controller.getBindings().getBody()).size());
+        doThrow(HttpClientErrorException.NotFound.create(
+                HttpStatus.NOT_FOUND, "Not Found", null, null, null))
+                .when(rabbitAdminService).deleteQueue("q.missing");
+        assertEquals(HttpStatus.NOT_FOUND, controller.deleteQueue("q.missing").getStatusCode());
+
+        when(rabbitAdminService.listQueues()).thenThrow(new ResourceAccessException("Connection refused"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, controller.getQueues().getStatusCode());
     }
 }

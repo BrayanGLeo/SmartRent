@@ -42,6 +42,8 @@ public class SecurityConfig {
     private static final String AUDITOR_ROLE_NAME = "Auditor";
     private static final String ROLE_JEFEBODEGA = "ROLE_JEFEBODEGA";
     private static final String JEFEBODEGA_ROLE_NAME = "JefeBodega";
+    private static final String ROLE_ARRENDATARIO = "ROLE_ARRENDATARIO";
+    private static final String ARRENDATARIO_ROLE_NAME = "Arrendatario";
     private static final Set<String> INTERNAL_ROLES = Set.of(
             ROLE_ADMIN, ADMIN_ROLE_NAME, ROLE_JEFEBODEGA, JEFEBODEGA_ROLE_NAME, ROLE_AUDITOR, AUDITOR_ROLE_NAME
     );
@@ -84,12 +86,26 @@ public class SecurityConfig {
         http.authorizeHttpRequests(auth -> auth
                 .requestMatchers(
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher
+                                .antMatcher("/actuator/health"),
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher
+                                .antMatcher("/actuator/health/**"))
+                .permitAll()
+                .requestMatchers(
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher
                                 .antMatcher(HttpMethod.GET, "/api/catalog/services/all/**"),
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher
                                 .antMatcher(HttpMethod.GET, "/v1/api/catalog/services/all/**"),
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher
                                 .antMatcher(HttpMethod.GET, "/v2/api/catalog/services/all/**"))
                 .hasAnyAuthority(ROLE_ADMIN, ADMIN_ROLE_NAME, ROLE_JEFEBODEGA, JEFEBODEGA_ROLE_NAME)
+                .requestMatchers(
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher
+                                .antMatcher(HttpMethod.GET, "/api/catalog/services/*"),
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher
+                                .antMatcher(HttpMethod.GET, "/v1/api/catalog/services/*"),
+                        org.springframework.security.web.util.matcher.AntPathRequestMatcher
+                                .antMatcher(HttpMethod.GET, "/v2/api/catalog/services/*"))
+                .permitAll()
                 .requestMatchers(
                         org.springframework.security.web.util.matcher.AntPathRequestMatcher
                                 .antMatcher(HttpMethod.GET, "/api/catalog/**"),
@@ -223,9 +239,17 @@ public class SecurityConfig {
                 result.add(new SimpleGrantedAuthority(ROLE_ADMIN));
                 result.add(new SimpleGrantedAuthority(ADMIN_ROLE_NAME));
             }
+            case "JEFEBODEGA", "JEFE_BODEGA", "JEFE BODEGA", "OPERADOR", "BODEGA" -> {
+                result.add(new SimpleGrantedAuthority(ROLE_JEFEBODEGA));
+                result.add(new SimpleGrantedAuthority(JEFEBODEGA_ROLE_NAME));
+            }
             case "AUDITOR" -> {
                 result.add(new SimpleGrantedAuthority(ROLE_AUDITOR));
                 result.add(new SimpleGrantedAuthority(AUDITOR_ROLE_NAME));
+            }
+            case "ARRENDATARIO", "CLIENTE" -> {
+                result.add(new SimpleGrantedAuthority(ROLE_ARRENDATARIO));
+                result.add(new SimpleGrantedAuthority(ARRENDATARIO_ROLE_NAME));
             }
             default -> result.add(new SimpleGrantedAuthority(ROLE_PREFIX + normalized));
         }
