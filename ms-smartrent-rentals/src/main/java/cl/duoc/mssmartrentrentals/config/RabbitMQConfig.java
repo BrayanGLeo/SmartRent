@@ -5,11 +5,11 @@ import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
-import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.boot.autoconfigure.amqp.RabbitTemplateConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -20,6 +20,7 @@ public class RabbitMQConfig {
     public static final String EXCHANGE_CMD_DIRECT = "cmd.direct";
     public static final String EXCHANGE_SMARTRENT = "smartrent.exchange";
     public static final String QUEUE_ORDER_CREATED = "q.rentals.order.created";
+    public static final String QUEUE_ORDER_CREATED_DLQ = "q.rentals.order.created.dlq";
     public static final String ROUTING_KEY_ORDER_CREATED = "order.created";
 
     @Bean
@@ -34,7 +35,15 @@ public class RabbitMQConfig {
 
     @Bean
     public Queue rentalsOrderCreatedQueue() {
-        return QueueBuilder.durable(QUEUE_ORDER_CREATED).build();
+        return QueueBuilder.durable(QUEUE_ORDER_CREATED)
+                .withArgument("x-dead-letter-exchange", "")
+                .withArgument("x-dead-letter-routing-key", QUEUE_ORDER_CREATED_DLQ)
+                .build();
+    }
+
+    @Bean
+    public Queue rentalsOrderCreatedDlqQueue() {
+        return QueueBuilder.durable(QUEUE_ORDER_CREATED_DLQ).build();
     }
 
     @Bean
@@ -49,11 +58,9 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
-        if (connectionFactory instanceof CachingConnectionFactory cachingFactory) {
-            cachingFactory.setConnectionTimeout(10000);
-        }
-        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+    public RabbitTemplate rabbitTemplate(RabbitTemplateConfigurer configurer, ConnectionFactory connectionFactory) {
+        RabbitTemplate template = new RabbitTemplate();
+        configurer.configure(template, connectionFactory);
         template.setMessageConverter(jsonMessageConverter());
         return template;
     }

@@ -3,6 +3,7 @@ package cl.duoc.mssmartrentbff.controllers;
 import cl.duoc.mssmartrentbff.dto.KafkaTopicConfigUpdateDto;
 import cl.duoc.mssmartrentbff.dto.KafkaTopicRequestDto;
 import cl.duoc.mssmartrentbff.services.KafkaAdminService;
+import jakarta.validation.Valid;
 import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
@@ -47,14 +48,14 @@ public class KafkaAdminController {
     }
 
     @PostMapping({"/api/kafka/topics", "/v1/api/kafka/topics", "/v2/api/kafka/topics"})
-    public ResponseEntity<Object> createTopic(@RequestBody(required = false) KafkaTopicRequestDto request) {
+    public ResponseEntity<Object> createTopic(@Valid @RequestBody KafkaTopicRequestDto request) {
         return executeKafkaCall(() -> ResponseEntity.status(HttpStatus.CREATED).body(kafkaAdminService.createTopic(request)));
     }
 
     @PutMapping({"/api/kafka/topics/{name}/config", "/v1/api/kafka/topics/{name}/config", "/v2/api/kafka/topics/{name}/config"})
     public ResponseEntity<Object> updateTopicConfig(
             @PathVariable String name,
-            @RequestBody(required = false) KafkaTopicConfigUpdateDto request) {
+            @Valid @RequestBody(required = false) KafkaTopicConfigUpdateDto request) {
         return executeKafkaCall(() -> ResponseEntity.ok(kafkaAdminService.updateTopicConfig(name, request)));
     }
 

@@ -2,13 +2,17 @@ package com.smartrent.notify.listener;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rabbitmq.client.Channel;
 import com.smartrent.notify.config.RabbitMQConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 
@@ -30,15 +34,55 @@ public class NotificationListener {
     }
 
     @RabbitListener(queues = RabbitMQConfig.QUEUE_EMAIL)
-    public void processEmail(String message) {
-        String summary = buildEmailSummary(message);
-        log.info("Notificación de correo procesada -> {} | Payload: {}", summary, message);
+    public void processEmail(
+            String message,
+            Channel channel,
+            @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
+        try {
+            validateMessage(message);
+            String summary = buildEmailSummary(message);
+            log.info("[ACK] Notificación de correo procesada -> {} | Payload: {}", summary, message);
+            if (channel != null) {
+                channel.basicAck(deliveryTag, false);
+            }
+        } catch (Exception ex) {
+            log.error("[NACK -> DLQ] Error procesando correo en {} (tag={}): {} | Payload: {}",
+                    RabbitMQConfig.QUEUE_EMAIL, deliveryTag, ex.getMessage(), message);
+            if (channel != null) {
+                channel.basicNack(deliveryTag, false, false);
+            }
+        }
     }
 
     @RabbitListener(queues = RabbitMQConfig.QUEUE_PREP)
-    public void processPrep(String message) {
-        String summary = buildPrepSummary(message);
-        log.info("Ticket de picking procesado -> {} | Payload: {}", summary, message);
+    public void processPrep(
+            String message,
+            Channel channel,
+            @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
+        try {
+            validateMessage(message);
+            String summary = buildPrepSummary(message);
+            log.info("[ACK] Ticket de picking procesado -> {} | Payload: {}", summary, message);
+            if (channel != null) {
+                channel.basicAck(deliveryTag, false);
+            }
+        } catch (Exception ex) {
+            log.error("[NACK -> DLQ] Error procesando picking en {} (tag={}): {} | Payload: {}",
+                    RabbitMQConfig.QUEUE_PREP, deliveryTag, ex.getMessage(), message);
+            if (channel != null) {
+                channel.basicNack(deliveryTag, false, false);
+            }
+        }
+    }
+
+    private void validateMessage(String message) {
+        if (message == null || message.isBlank()) {
+            throw new IllegalArgumentException("Mensaje vacío o nulo recibido en cola de trabajo");
+        }
+        String upper = message.toUpperCase(Locale.ROOT);
+        if (upper.contains("SIMULATE_ERROR") || upper.contains("FORCE_DLQ")) {
+            throw new IllegalStateException("Fallo controlado solicitado para demostración de DLQ");
+        }
     }
 
     String buildEmailSummary(String message) {

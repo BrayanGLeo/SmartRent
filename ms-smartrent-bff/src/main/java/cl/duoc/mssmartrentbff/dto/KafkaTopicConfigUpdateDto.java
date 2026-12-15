@@ -1,10 +1,16 @@
 package cl.duoc.mssmartrentbff.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
 import java.util.Map;
 
 public class KafkaTopicConfigUpdateDto {
 
+    @Min(value = 1, message = "El número mínimo de particiones es 1")
+    @Max(value = 64, message = "El número máximo de particiones es 64")
     private Integer partitions;
+
     private Map<String, String> configs;
 
     public KafkaTopicConfigUpdateDto() {

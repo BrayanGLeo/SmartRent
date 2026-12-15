@@ -54,6 +54,21 @@
               ],
               "outputHashing": "all"
             },
+            "local": {
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "1.5MB",
+                  "maximumError": "2.5MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "30kB",
+                  "maximumError": "45kB"
+                }
+              ],
+              "outputHashing": "all"
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,
@@ -67,6 +82,9 @@
           "configurations": {
             "production": {
               "buildTarget": "frontend-smartrent:build:production"
+            },
+            "local": {
+              "buildTarget": "frontend-smartrent:build:local"
             },
             "development": {
               "buildTarget": "frontend-smartrent:build:development"

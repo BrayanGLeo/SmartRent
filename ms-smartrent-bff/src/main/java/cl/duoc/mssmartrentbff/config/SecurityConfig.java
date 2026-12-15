@@ -56,6 +56,9 @@ public class SecurityConfig {
     @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:https://753ae9df-d5ec-4c6b-8227-b334fc775087.ciamlogin.com/753ae9df-d5ec-4c6b-8227-b334fc775087/v2.0}")
     private String issuerUri;
 
+    @Value("${smartrent.cors.allowed-origins:http://localhost:4200,http://127.0.0.1:4200,http://localhost,https://tv9aux1za4.execute-api.us-east-1.amazonaws.com}")
+    private String allowedOriginsProp = "http://localhost:4200,http://127.0.0.1:4200,http://localhost,https://tv9aux1za4.execute-api.us-east-1.amazonaws.com";
+
     @Bean
     public JwtDecoder jwtDecoder() {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(jwkSetUri).build();
@@ -256,18 +259,16 @@ public class SecurityConfig {
         return result;
     }
 
-    @SuppressWarnings("java:S5122")
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of(
-                "http://localhost:4200",
-                "http://localhost:*",
-                "https://smartrent-portal.s3.us-east-1.amazonaws.com",
-                "*"
-        ));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"));
-        config.setAllowedHeaders(List.of("*"));
+        List<String> origins = java.util.Arrays.stream(allowedOriginsProp.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        config.setAllowedOrigins(origins);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
         config.setExposedHeaders(List.of("Authorization", "Content-Type", "WWW-Authenticate"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);

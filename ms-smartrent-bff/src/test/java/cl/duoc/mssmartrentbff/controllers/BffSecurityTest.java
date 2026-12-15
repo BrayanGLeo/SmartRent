@@ -10,6 +10,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -22,10 +23,17 @@ import java.util.Map;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {AdminUserController.class, RabbitTopologyController.class, KafkaAdminController.class})
-@Import({AdminUserController.class, RabbitTopologyController.class, KafkaAdminController.class, SecurityConfig.class})
+@Import({
+        AdminUserController.class,
+        RabbitTopologyController.class,
+        KafkaAdminController.class,
+        GlobalValidationExceptionHandler.class,
+        SecurityConfig.class
+})
 class BffSecurityTest {
 
     @SpringBootConfiguration
@@ -89,5 +97,26 @@ class BffSecurityTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/v2/api/kafka/cluster").with(jwtWithRole("Administrador")))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void rabbitAndKafkaCreate_WithInvalidDto_ShouldReturn400() throws Exception {
+        mockMvc.perform(post("/v2/api/queues")
+                        .with(jwtWithRole("Administrador"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"cola invalida!\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/v2/api/exchanges")
+                        .with(jwtWithRole("Administrador"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x.valid\",\"type\":\"unknown\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/v2/api/kafka/topics")
+                        .with(jwtWithRole("Administrador"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"\",\"partitions\":0}"))
+                .andExpect(status().isBadRequest());
     }
 }

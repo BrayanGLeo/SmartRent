@@ -1,12 +1,26 @@
 package cl.duoc.mssmartrentbff.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+
 import java.util.Map;
 
 public class KafkaTopicRequestDto {
 
+    @NotBlank(message = "El nombre del tópico es obligatorio")
+    @Pattern(regexp = "^[a-zA-Z0-9._-]+$", message = "El nombre del tópico solo permite caracteres alfanuméricos, '.', '_' o '-'")
     private String name;
+
+    @Min(value = 1, message = "El número mínimo de particiones es 1")
+    @Max(value = 64, message = "El número máximo de particiones es 64")
     private Integer partitions = 3;
+
+    @Min(value = 1, message = "El factor de replicación mínimo es 1")
+    @Max(value = 3, message = "El factor de replicación máximo para el clúster es 3")
     private Short replicationFactor = 3;
+
     private Map<String, String> configs;
 
     public KafkaTopicRequestDto() {

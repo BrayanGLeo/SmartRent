@@ -30,10 +30,11 @@ public class RabbitAdminService {
     private static final Pattern VALID_NAME = Pattern.compile("^[a-zA-Z0-9._-]+$");
     private static final Set<String> VALID_EXCHANGE_TYPES = Set.of("direct", "topic", "fanout", "headers");
     private static final Set<String> OFFICIAL_QUEUES = Set.of(
-            "q.cmd.email", "q.cmd.prep", "q.rentals.order.created", "q.cmd.email.dlq"
+            "q.cmd.email", "q.cmd.prep", "q.rentals.order.created",
+            "q.cmd.email.dlq", "q.cmd.prep.dlq", "q.rentals.order.created.dlq"
     );
     private static final Set<String> OFFICIAL_EXCHANGES = Set.of(
-            "cmd.direct", "smartrent.exchange", "x.notify"
+            "cmd.direct", "smartrent.exchange", "smartrent.topic", "x.notify"
     );
     private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST_OF_MAPS =
             new ParameterizedTypeReference<>() {};

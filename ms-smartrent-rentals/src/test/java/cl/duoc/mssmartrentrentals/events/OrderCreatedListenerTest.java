@@ -2,6 +2,7 @@ package cl.duoc.mssmartrentrentals.events;
 
 import cl.duoc.mssmartrentrentals.entities.Rental;
 import cl.duoc.mssmartrentrentals.services.RentalService;
+import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -14,6 +15,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -29,7 +31,8 @@ class OrderCreatedListenerTest {
     private OrderCreatedListener listener;
 
     @Test
-    void onOrderCreated_ShouldCreateRentalForEachItem() {
+    void onOrderCreated_ShouldCreateRentalForEachItemAndSendManualAck() throws Exception {
+        Channel channel = mock(Channel.class);
         Map<String, Object> event = Map.of(
                 "orderId", 100L,
                 "userId", "cliente@smartrent.cl",
@@ -39,10 +42,11 @@ class OrderCreatedListenerTest {
                 )
         );
 
-        listener.onOrderCreated(event);
+        listener.onOrderCreated(event, channel, 1L);
 
         ArgumentCaptor<Rental> captor = ArgumentCaptor.forClass(Rental.class);
         verify(rentalService, times(2)).createRental(captor.capture());
+        verify(channel).basicAck(1L, false);
 
         List<Rental> created = captor.getAllValues();
         assertEquals(2L, created.get(0).getMachineId());
@@ -51,19 +55,29 @@ class OrderCreatedListenerTest {
     }
 
     @Test
-    void onOrderCreated_HandlesNullEmptyItemsStringIdsAndExceptions() {
-        listener.onOrderCreated(null);
-        verify(rentalService, never()).createRental(any());
+    void onOrderCreated_HandlesNullSimulatedErrorAndDbFailureWithManualNackToDlq() throws Exception {
+        Channel channel = mock(Channel.class);
 
-        listener.onOrderCreated(Map.of("userId", "u1"));
+        listener.onOrderCreated(null, channel, 2L);
+        verify(rentalService, never()).createRental(any());
+        verify(channel).basicNack(2L, false, false);
+
+        listener.onOrderCreated(Map.of("simulateError", true), channel, 3L);
+        verify(channel).basicNack(3L, false, false);
+
+        listener.onOrderCreated(Map.of("userId", "u1"), channel, 4L);
+        verify(channel).basicAck(4L, false);
+
         listener.onOrderCreated(Map.of("items", List.of(
                 Map.of("machineId", "5"),
                 Map.of("machineId", "invalid"),
                 "not-a-map"
-        )));
+        )), channel, 5L);
+        verify(channel).basicAck(5L, false);
 
         when(rentalService.createRental(any())).thenThrow(new RuntimeException("DB fail"));
-        listener.onOrderCreated(Map.of("userId", "u2"));
+        listener.onOrderCreated(Map.of("userId", "u2"), channel, 6L);
+        verify(channel).basicNack(6L, false, false);
 
         ArgumentCaptor<Rental> captor = ArgumentCaptor.forClass(Rental.class);
         verify(rentalService, times(5)).createRental(captor.capture());
