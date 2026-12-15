@@ -57,6 +57,10 @@ public class CheckoutService {
         return savedOrder;
     }
 
+    public List<Order> getOrdersByUser(String userId) {
+        return orderRepository.findByUserId(userId);
+    }
+
     private void publishOrderCreatedEvent(Order order, List<CheckoutRequest.ItemDto> items) {
         OrderCreatedEvent event = new OrderCreatedEvent(
                 order.getId(),

@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -110,5 +111,17 @@ class CheckoutControllerTest {
         assertNotNull(response.getBody());
         assertFalse((Boolean) response.getBody().get("success"));
         assertEquals("La orden debe contener al menos un item", response.getBody().get("message"));
+    }
+
+    @Test
+    void getMyOrders_withOid_returnsUserOrders() {
+        when(checkoutService.getOrdersByUser("user-oid-123")).thenReturn(List.of(mockOrder));
+
+        ResponseEntity<List<Order>> response = checkoutController.getMyOrders(mockJwtOid);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertEquals(1, response.getBody().size());
+        verify(checkoutService).getOrdersByUser("user-oid-123");
     }
 }

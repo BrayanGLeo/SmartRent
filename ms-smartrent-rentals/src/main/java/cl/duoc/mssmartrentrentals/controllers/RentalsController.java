@@ -2,9 +2,7 @@ package cl.duoc.mssmartrentrentals.controllers;
 
 import cl.duoc.mssmartrentrentals.entities.Rental;
 import cl.duoc.mssmartrentrentals.entities.RentalStatus;
-import cl.duoc.mssmartrentrentals.repositories.RentalRepository;
 import cl.duoc.mssmartrentrentals.services.RentalService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.lang.NonNull;
@@ -22,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Objects;
 import java.util.Set;
 
 @RestController
@@ -42,16 +39,9 @@ public class RentalsController {
     );
 
     private final RentalService rentalService;
-    private final RentalRepository rentalRepository;
 
     public RentalsController(RentalService rentalService) {
-        this(rentalService, null);
-    }
-
-    @Autowired
-    public RentalsController(RentalService rentalService, @Autowired(required = false) RentalRepository rentalRepository) {
         this.rentalService = rentalService;
-        this.rentalRepository = rentalRepository;
     }
 
     public record RentalRequest(Long machineId, String userId, LocalDate startDate, LocalDate endDate) {}
@@ -123,23 +113,16 @@ public class RentalsController {
 
     public ResponseEntity<Rental> updateRentalStatus(@NonNull Long id, RentalStatus status) {
         String userEmail = getUserEmailFromToken();
-        Rental updatedRental;
         try {
-            updatedRental = rentalService.changeRentalStatus(id, status, userEmail);
+            Rental updatedRental = rentalService.changeRentalStatus(id, status, userEmail);
+            return ResponseEntity.ok(updatedRental);
         } catch (IllegalStateException ignored) {
             return ResponseEntity.badRequest().build();
         } catch (NoSuchElementException ignored) {
-            if (rentalRepository == null) {
-                return ResponseEntity.notFound().build();
-            }
-            updatedRental = saveOrUpdateFallbackRental(Objects.requireNonNull(rentalRepository), id, status, userEmail);
+            return ResponseEntity.notFound().build();
         } catch (RuntimeException ignored) {
-            if (rentalRepository == null) {
-                return ResponseEntity.notFound().build();
-            }
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY).build();
         }
-        return ResponseEntity.ok(updatedRental);
     }
 
     private boolean isAdminOrBodega() {
@@ -216,29 +199,6 @@ public class RentalsController {
         }
         int atIndex = normalizedRequested.indexOf('@');
         return atIndex > 0 && ids.contains(normalizedRequested.substring(0, atIndex));
-    }
-
-    private Rental saveOrUpdateFallbackRental(
-            @NonNull RentalRepository repository,
-            @NonNull Long id,
-            RentalStatus status,
-            String userEmail) {
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
-        return repository.findById(id)
-                .map(r -> {
-                    r.setStatus(status);
-                    return repository.save(Objects.requireNonNull(r));
-                })
-                .orElseGet(() -> {
-                    Rental r = new Rental();
-                    r.setId(id);
-                    r.setMachineId(1L);
-                    r.setUserId(userEmail);
-                    r.setStartDate(today);
-                    r.setEndDate(today.plusDays(7));
-                    r.setStatus(status);
-                    return repository.save(r);
-                });
     }
 
     private String getUserEmailFromToken() {

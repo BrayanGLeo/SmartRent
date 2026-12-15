@@ -74,7 +74,7 @@ class RentalServiceTest {
 
         assertEquals(RentalStatus.APROBADO, result.getStatus());
         verify(catalogClient, times(1)).updateAvailability(100L, false);
-        verify(eventPublisher, times(1)).publishEmailEvent(1L, "admin@test.com", RentalStatus.APROBADO.name());
+        verify(eventPublisher, times(1)).publishEmailEvent(1L, "user123", RentalStatus.APROBADO.name());
         verify(eventPublisher, times(1)).publishAuditAndReportEvent(
                 1L, 100L, "user123", "SOLICITADO", RentalStatus.APROBADO.name(), "RENTAL_STATUS_CHANGED");
     }
@@ -135,7 +135,7 @@ class RentalServiceTest {
         rentalService.changeRentalStatus(1L, RentalStatus.DEVUELTO, "test@test.com");
 
         verify(catalogClient).updateAvailability(100L, true);
-        verify(eventPublisher).publishEmailEvent(1L, "test@test.com", "DEVUELTO");
+        verify(eventPublisher).publishEmailEvent(1L, "user123", "DEVUELTO");
     }
 
     @Test
@@ -147,7 +147,7 @@ class RentalServiceTest {
         rentalService.changeRentalStatus(1L, RentalStatus.CANCELADO, "test@test.com");
 
         verify(catalogClient).updateAvailability(100L, true);
-        verify(eventPublisher).publishEmailEvent(1L, "test@test.com", "CANCELADO");
+        verify(eventPublisher).publishEmailEvent(1L, "user123", "CANCELADO");
     }
 
     @Test
@@ -159,7 +159,18 @@ class RentalServiceTest {
         rentalService.changeRentalStatus(1L, RentalStatus.CANCELADO, "test@test.com");
 
         verify(catalogClient, never()).updateAvailability(anyLong(), anyBoolean());
-        verify(eventPublisher).publishEmailEvent(1L, "test@test.com", "CANCELADO");
+        verify(eventPublisher).publishEmailEvent(1L, "user123", "CANCELADO");
+    }
+
+    @Test
+    void changeRentalStatus_WhenRentalUserIdBlank_ShouldFallbackToOperatorEmail() {
+        testRental.setUserId("   ");
+        when(rentalRepository.findById(1L)).thenReturn(Optional.of(testRental));
+        when(rentalRepository.save(Objects.requireNonNull(testRental))).thenReturn(testRental);
+
+        rentalService.changeRentalStatus(1L, RentalStatus.APROBADO, "operator@test.com");
+
+        verify(eventPublisher).publishEmailEvent(1L, "operator@test.com", "APROBADO");
     }
 
     @Test

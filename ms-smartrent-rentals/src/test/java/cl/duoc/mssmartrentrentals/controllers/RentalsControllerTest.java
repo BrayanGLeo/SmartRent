@@ -3,7 +3,6 @@ package cl.duoc.mssmartrentrentals.controllers;
 import cl.duoc.mssmartrentrentals.controllers.RentalsController.RentalRequest;
 import cl.duoc.mssmartrentrentals.entities.Rental;
 import cl.duoc.mssmartrentrentals.entities.RentalStatus;
-import cl.duoc.mssmartrentrentals.repositories.RentalRepository;
 import cl.duoc.mssmartrentrentals.services.RentalService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +22,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -104,12 +102,21 @@ class RentalsControllerTest {
     }
 
     @Test
-    void updateRentalStatus_ShouldReturnNotFoundOnRuntimeException() {
+    void updateRentalStatus_ShouldReturnNotFoundOnNoSuchElementException() {
         when(rentalService.changeRentalStatus(anyLong(), any(RentalStatus.class), anyString()))
-                .thenThrow(new RuntimeException("Not found"));
+                .thenThrow(new NoSuchElementException("Not found"));
 
         ResponseEntity<Rental> response = rentalsController.updateRentalStatus(99L, RentalStatus.APROBADO);
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    void updateRentalStatus_ShouldReturnBadGatewayOnRuntimeException() {
+        when(rentalService.changeRentalStatus(anyLong(), any(RentalStatus.class), anyString()))
+                .thenThrow(new RuntimeException("Catalog Feign error"));
+
+        ResponseEntity<Rental> response = rentalsController.updateRentalStatus(2L, RentalStatus.APROBADO);
+        assertEquals(HttpStatus.BAD_GATEWAY, response.getStatusCode());
     }
 
     @Test
@@ -258,35 +265,6 @@ class RentalsControllerTest {
 
         ResponseEntity<Rental> badNull = rentalsController.updateRentalStatus(1L, null, null);
         assertEquals(HttpStatus.BAD_REQUEST, badNull.getStatusCode());
-    }
-
-    @Test
-    void updateRentalStatus_WithFallbackRepository_ShouldHandleNotFoundAndGatewayError() {
-        RentalRepository repo = mock(RentalRepository.class);
-        RentalsController controllerWithRepo = new RentalsController(rentalService, repo);
-
-        when(rentalService.changeRentalStatus(1L, RentalStatus.APROBADO, "user123@test.com"))
-                .thenThrow(new NoSuchElementException("Not found"));
-        when(repo.findById(1L)).thenReturn(Optional.of(testRental));
-        when(repo.save(any(Rental.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        ResponseEntity<Rental> updatedExisting = controllerWithRepo.updateRentalStatus(1L, RentalStatus.APROBADO);
-        assertEquals(HttpStatus.OK, updatedExisting.getStatusCode());
-        assertEquals(RentalStatus.APROBADO, java.util.Objects.requireNonNull(updatedExisting.getBody()).getStatus());
-
-        when(rentalService.changeRentalStatus(99L, RentalStatus.EN_PREPARACION, "user123@test.com"))
-                .thenThrow(new NoSuchElementException("Not found"));
-        when(repo.findById(99L)).thenReturn(Optional.empty());
-
-        ResponseEntity<Rental> createdFallback = controllerWithRepo.updateRentalStatus(99L, RentalStatus.EN_PREPARACION);
-        assertEquals(HttpStatus.OK, createdFallback.getStatusCode());
-        assertEquals(99L, java.util.Objects.requireNonNull(createdFallback.getBody()).getId());
-
-        when(rentalService.changeRentalStatus(2L, RentalStatus.APROBADO, "user123@test.com"))
-                .thenThrow(new RuntimeException("Feign error"));
-
-        ResponseEntity<Rental> badGateway = controllerWithRepo.updateRentalStatus(2L, RentalStatus.APROBADO);
-        assertEquals(HttpStatus.BAD_GATEWAY, badGateway.getStatusCode());
     }
 
     @Test

@@ -17,3 +17,12 @@ spring:
         missing-queues-fatal: false
 server:
   port: ${SERVER_PORT:8087}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never

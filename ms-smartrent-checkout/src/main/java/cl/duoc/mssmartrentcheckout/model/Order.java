@@ -49,7 +49,7 @@ public class Order {
     @SuppressWarnings("squid:S00107")
     public Order(String userId, String type, String customerType, String rut, String name, String phone, String deliveryType, String deliveryAddress, String paymentMethod) {
         this.userId = userId;
-        this.type = type;
+        this.type = (type != null && !type.isBlank()) ? type : "EXPRESS";
         this.customerType = customerType;
         this.rut = rut;
         this.name = name;
@@ -57,7 +57,7 @@ public class Order {
         this.deliveryType = deliveryType;
         this.deliveryAddress = deliveryAddress;
         this.paymentMethod = paymentMethod;
-        this.status = type.equalsIgnoreCase("QUOTE") ? "QUOTED" : "PENDING";
+        this.status = "QUOTE".equalsIgnoreCase(this.type) ? "QUOTED" : "PENDING";
         this.createdAt = LocalDateTime.now(java.time.ZoneId.of("America/Santiago"));
     }
 

@@ -90,7 +90,7 @@ public class CatalogService {
 
     public Machine updateMachine(@org.springframework.lang.NonNull Long id, Map<String, Object> payload) {
         String skuOrSerial = extractString(payload, "serialNumber", "sku");
-        Machine machine = findOrInitMachine(id, skuOrSerial);
+        Machine machine = findExistingMachineOrThrow(id, skuOrSerial);
 
         applyBasicFields(machine, payload, skuOrSerial);
         applyCategoryField(machine, payload);
@@ -138,24 +138,14 @@ public class CatalogService {
         return machineRepository.save(target);
     }
 
-    private Machine findOrInitMachine(@org.springframework.lang.NonNull Long id, String skuOrSerial) {
+    private Machine findExistingMachineOrThrow(@org.springframework.lang.NonNull Long id, String skuOrSerial) {
         Optional<Machine> optionalMachine = machineRepository.findById(id);
         if (optionalMachine.isEmpty()) {
             optionalMachine = findBySerialIfPresent(skuOrSerial);
         }
-        return optionalMachine.orElseGet(() -> buildFallbackMachine(id, skuOrSerial));
-    }
-
-    private Machine buildFallbackMachine(Long id, String skuOrSerial) {
-        Machine m = new Machine();
-        m.setName("Equipo Industrial #" + id);
-        m.setSerialNumber(skuOrSerial != null && !skuOrSerial.isBlank() ? skuOrSerial.trim() : "SKU-" + id);
-        m.setDailyPrice(0.0);
-        m.setIsAvailable(true);
-        if (categoryRepository != null) {
-            m.setCategory(resolveCategory(null, null));
-        }
-        return m;
+        return optionalMachine.orElseThrow(
+                () -> new jakarta.persistence.EntityNotFoundException("Machine not found with id " + id)
+        );
     }
 
     private static void applyBasicFields(Machine machine, Map<String, Object> payload, String skuOrSerial) {
