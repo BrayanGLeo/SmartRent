@@ -3,18 +3,22 @@ spring:
     name: ms-smartrent-notify
   rabbitmq:
     host: ${SPRING_RABBITMQ_HOST:localhost}
-    port: 5672
-    username: guest
-    password: guest
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
     listener:
       simple:
+        acknowledge-mode: manual
+        default-requeue-rejected: false
         retry:
-          enabled: true
-          initial-interval: 1000
-          max-attempts: 3
-          max-interval: 10000
-          multiplier: 2.0
+          enabled: false
         missing-queues-fatal: false
+
+smartrent:
+  rabbit:
+    dlq-listener:
+      enabled: ${SMARTRENT_RABBIT_DLQ_LISTENER_ENABLED:true}
+
 server:
   port: ${SERVER_PORT:8087}
 

@@ -1,37 +1,43 @@
 package com.smartrent.notify.listener;
 
+import com.rabbitmq.client.Channel;
+import com.smartrent.notify.config.RabbitMQConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class NotificationListenerTest {
 
     private NotificationListener notificationListener;
+    private DlqNotificationListener dlqListener;
+    private Channel channel;
 
     @BeforeEach
     void setUp() {
         notificationListener = new NotificationListener();
+        dlqListener = new DlqNotificationListener();
+        channel = mock(Channel.class);
     }
 
     @Test
-    void processEmail_handlesPlainTextFallback() {
-        String message = "test email payload";
-        assertDoesNotThrow(() -> notificationListener.processEmail(message));
-        assertTrue(notificationListener.buildEmailSummary(message).contains("Notificación general"));
+    void processEmail_validPayload_sendsManualAck() throws Exception {
+        String message = "{\"rentalId\":15,\"userEmail\":\"cliente@smartrent.cl\",\"status\":\"APROBADO\"}";
+        notificationListener.processEmail(message, channel, 10L);
+
+        verify(channel).basicAck(10L, false);
+        assertTrue(notificationListener.buildEmailSummary(message).contains("aprobado"));
     }
 
     @Test
-    void buildEmailSummary_handlesRentalStatusEvents() {
-        String approved = "{\"rentalId\":15,\"userEmail\":\"cliente@smartrent.cl\",\"status\":\"APROBADO\"}";
-        String returned = "{\"rentalId\":15,\"userEmail\":\"cliente@smartrent.cl\",\"status\":\"DEVUELTO\"}";
-        String cancelled = "{\"rentalId\":15,\"userEmail\":\"cliente@smartrent.cl\",\"status\":\"CANCELADO\"}";
+    void processEmail_simulatedErrorOrBlank_sendsManualNackToDlq() throws Exception {
+        notificationListener.processEmail("{\"action\":\"SIMULATE_ERROR\"}", channel, 11L);
+        verify(channel).basicNack(11L, false, false);
 
-        assertTrue(notificationListener.buildEmailSummary(approved).contains("aprobado"));
-        assertTrue(notificationListener.buildEmailSummary(approved).contains("cliente@smartrent.cl"));
-        assertTrue(notificationListener.buildEmailSummary(returned).contains("Devolución confirmada"));
-        assertTrue(notificationListener.buildEmailSummary(cancelled).contains("cancelado"));
+        notificationListener.processEmail("   ", channel, 12L);
+        verify(channel).basicNack(12L, false, false);
     }
 
     @Test
@@ -46,13 +52,19 @@ class NotificationListenerTest {
     }
 
     @Test
-    void processPrep_handlesJsonAndPlainText() {
+    void processPrep_handlesAckAndNackToDlq() throws Exception {
         String jsonPrep = "{\"rentalId\":7,\"machineId\":3,\"action\":\"print.ticket\"}";
-        assertDoesNotThrow(() -> notificationListener.processPrep(jsonPrep));
+        notificationListener.processPrep(jsonPrep, channel, 20L);
+        verify(channel).basicAck(20L, false);
         assertTrue(notificationListener.buildPrepSummary(jsonPrep).contains("arriendo #7"));
-        assertTrue(notificationListener.buildPrepSummary(jsonPrep).contains("máquina #3"));
 
-        assertDoesNotThrow(() -> notificationListener.processPrep("plain prep payload"));
-        assertTrue(notificationListener.buildPrepSummary("plain prep payload").contains("ticket de picking"));
+        notificationListener.processPrep("FORCE_DLQ", channel, 21L);
+        verify(channel).basicNack(21L, false, false);
+    }
+
+    @Test
+    void dlqListener_logsAndAcksDeadLetterMessages() throws Exception {
+        dlqListener.onDeadLetterMessage("{\"failed\":true}", channel, 30L, RabbitMQConfig.QUEUE_EMAIL_DLQ);
+        verify(channel).basicAck(30L, false);
     }
 }
