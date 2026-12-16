@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, NgZone, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -22,12 +22,16 @@ export class CheckoutComponent implements OnInit {
   private readonly apiService = inject(ApiService);
   private readonly cartService = inject(CartService);
   private readonly authService = inject(AuthService);
+  private readonly cdr = inject(ChangeDetectorRef);
+  private readonly ngZone = inject(NgZone);
 
   checkoutType: OrderType = 'EXPRESS';
   cartItems: CartItem[] = [];
   step = 1;
   isLoading = false;
   orderCompleted = false;
+  showSuccessModal = false;
+  successMessage = '';
   createdOrderId: number | string | null = null;
   submitError: string | null = null;
 
@@ -130,6 +134,7 @@ export class CheckoutComponent implements OnInit {
       }
     } else {
       this.customerForm.markAllAsTouched();
+      this.cdr.detectChanges();
     }
   }
 
@@ -145,6 +150,7 @@ export class CheckoutComponent implements OnInit {
 
     this.isLoading = true;
     this.submitError = null;
+    this.cdr.detectChanges();
 
     const payload: CheckoutRequest = {
       type: this.checkoutType,
@@ -164,20 +170,51 @@ export class CheckoutComponent implements OnInit {
 
     this.apiService.processCheckout(payload).subscribe({
       next: (res) => {
-        this.isLoading = false;
-        this.orderCompleted = true;
-        this.createdOrderId = res?.orderId ?? null;
+        this.ngZone.run(() => {
+          this.isLoading = false;
+          this.orderCompleted = true;
+          this.createdOrderId = res?.orderId ?? null;
+          this.successMessage =
+            res?.message ||
+            (this.checkoutType === 'QUOTE'
+              ? 'Cotización enviada exitosamente'
+              : 'Arriendo procesado exitosamente');
+          this.showSuccessModal = true;
 
-        // Limpiar ítems procesados del carrito (y sincronizar con ms-smartrent-cart)
-        this.cartItems.forEach(item => this.cartService.removeItem(item.machineId));
+          // Limpiar ítems procesados del carrito (y sincronizar con ms-smartrent-cart)
+          this.cartItems.forEach(item => this.cartService.removeItem(item.machineId));
+          this.cdr.detectChanges();
+        });
       },
       error: (err) => {
-        this.isLoading = false;
-        this.orderCompleted = false;
-        this.submitError =
-          err?.error?.message ||
-          'No se pudo procesar la orden en el servidor. Tus equipos siguen guardados en el carrito; intenta nuevamente.';
+        this.ngZone.run(() => {
+          this.isLoading = false;
+          this.orderCompleted = false;
+          this.showSuccessModal = false;
+          this.submitError =
+            err?.error?.message ||
+            'No se pudo procesar la orden en el servidor. Tus equipos siguen guardados en el carrito; intenta nuevamente.';
+          this.cdr.detectChanges();
+        });
       }
     });
+  }
+
+  closeSuccessModal(): void {
+    this.showSuccessModal = false;
+    this.cdr.detectChanges();
+  }
+
+  onModalBackdropClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.closeSuccessModal();
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showSuccessModal) {
+      this.closeSuccessModal();
+    }
   }
 }
