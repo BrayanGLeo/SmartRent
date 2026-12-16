@@ -154,6 +154,9 @@
                   formControlName="name" 
                   placeholder="Nombre de la empresa o contratista"
                 >
+                <small class="field-error" *ngIf="customerForm.get('name')?.touched && customerForm.get('name')?.invalid">
+                  Ingresa un nombre o razón social (mínimo 3 caracteres).
+                </small>
               </div>
             </div>
 
@@ -167,6 +170,9 @@
                   formControlName="phone" 
                   placeholder="+56 9 1234 5678"
                 >
+                <small class="field-error" *ngIf="customerForm.get('phone')?.touched && customerForm.get('phone')?.invalid">
+                  Ingresa un teléfono de contacto válido (8 a 15 dígitos).
+                </small>
               </div>
 
               <!-- Email para Facturación / Notificación -->
@@ -178,6 +184,9 @@
                   formControlName="email" 
                   placeholder="adquisiciones@constructora.cl"
                 >
+                <small class="field-error" *ngIf="customerForm.get('email')?.touched && customerForm.get('email')?.invalid">
+                  Ingresa un correo electrónico válido.
+                </small>
               </div>
             </div>
 
@@ -190,11 +199,14 @@
                 formControlName="workSiteName" 
                 placeholder="Ej: Obra Vial Ruta 5 Norte Tramo B / Proyecto Minero Spence"
               >
+              <small class="field-error" *ngIf="customerForm.get('workSiteName')?.touched && customerForm.get('workSiteName')?.invalid">
+                Indica el nombre del proyecto o faena de destino.
+              </small>
             </div>
 
             <div class="step-action-bar">
               <button type="submit" class="btn btn-primary btn-lg" [disabled]="isLoading">
-                <span>{{ checkoutType === 'QUOTE' ? 'Generar y Enviar Cotización' : 'Continuar a Logística y Pago' }}</span>
+                <span>{{ isLoading && checkoutType === 'QUOTE' ? 'Enviando cotización...' : (checkoutType === 'QUOTE' ? 'Generar y Enviar Cotización' : 'Continuar a Logística y Pago') }}</span>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="5" y1="12" x2="19" y2="12"></line>
                   <polyline points="12 5 19 12 12 19"></polyline>
@@ -363,6 +375,72 @@
           </div>
         </div>
       </aside>
+    </div>
+  </div>
+
+  <!-- POP-UP MODAL DE CONFIRMACIÓN DE ENVÍO -->
+  <div
+    class="checkout-modal-backdrop"
+    *ngIf="showSuccessModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="checkout-success-modal-title"
+    (click)="onModalBackdropClick($event)"
+  >
+    <div class="checkout-modal-card">
+      <button
+        type="button"
+        class="checkout-modal-close"
+        aria-label="Cerrar ventana"
+        (click)="closeSuccessModal()"
+      >
+        ×
+      </button>
+
+      <div class="checkout-modal-icon">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+      </div>
+
+      <span class="voucher-tag font-mono" *ngIf="createdOrderId !== null">
+        FOLIO #{{ createdOrderId }}
+      </span>
+
+      <h2 id="checkout-success-modal-title">
+        {{ checkoutType === 'QUOTE' ? '¡Cotización enviada!' : '¡Orden de arriendo enviada!' }}
+      </h2>
+
+      <p class="checkout-modal-message">
+        {{ successMessage || (checkoutType === 'QUOTE' ? 'Tu solicitud de cotización fue registrada y enviada exitosamente.' : 'Tu orden de arriendo fue confirmada exitosamente.') }}
+      </p>
+
+      <div class="checkout-modal-summary">
+        <div>
+          <span class="detail-label">Titular</span>
+          <strong>{{ customerForm.get('name')?.value }}</strong>
+        </div>
+        <div>
+          <span class="detail-label">Faena / Proyecto</span>
+          <strong>{{ customerForm.get('workSiteName')?.value || 'Obra Central' }}</strong>
+        </div>
+        <div>
+          <span class="detail-label">Total Estimado</span>
+          <strong class="tabular-nums">${{ totalGeneral | number:'1.0-0' }} CLP</strong>
+        </div>
+      </div>
+
+      <div class="checkout-modal-actions">
+        <a routerLink="/rentals" class="btn btn-primary" (click)="closeSuccessModal()">
+          Ir a Mis Arriendos
+        </a>
+        <a routerLink="/catalog" class="btn btn-outline" (click)="closeSuccessModal()">
+          Volver al Catálogo
+        </a>
+        <button type="button" class="btn btn-outline" (click)="closeSuccessModal()">
+          Ver Comprobante
+        </button>
+      </div>
     </div>
   </div>
 </div>

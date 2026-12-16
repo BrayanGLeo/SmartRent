@@ -117,6 +117,7 @@ describe('CheckoutComponent', () => {
     mockApiService.processCheckout.mockReturnValue(throwError(() => ({ error: { message: 'Servidor no disponible' } })));
     component.submitOrder();
     expect(component.orderCompleted).toBe(false);
+    expect(component.showSuccessModal).toBe(false);
     expect(component.submitError).toContain('Servidor no disponible');
     expect(mockCartService.removeItem).not.toHaveBeenCalled();
   });
@@ -137,6 +138,14 @@ describe('CheckoutComponent', () => {
     });
     component.nextStep();
     expect(component.createdOrderId).toBe(888);
+    expect(component.showSuccessModal).toBe(true);
+    expect(component.successMessage).toContain('Cotización enviada');
+    expect(fixture.nativeElement.querySelector('.checkout-modal-backdrop')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('¡Cotización enviada!');
+
+    component.closeSuccessModal();
+    expect(component.showSuccessModal).toBe(false);
+    expect(fixture.nativeElement.querySelector('.checkout-modal-backdrop')).toBeNull();
 
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);

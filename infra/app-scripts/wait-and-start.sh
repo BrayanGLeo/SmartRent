@@ -51,4 +51,4 @@ if [ "$POST_READY_DELAY" -gt 0 ] 2>/dev/null; then
 fi
 
 echo "[wait-and-start][$SERVICE_NAME] Iniciando aplicación Java..."
-exec java -jar /app/app.jar "$@"
+exec java -Djava.net.preferIPv4Stack=true -jar /app/app.jar "$@"

@@ -441,4 +441,111 @@
   .form-row-two-col {
     grid-template-columns: 1fr;
   }
+
+  .checkout-modal-summary {
+    grid-template-columns: 1fr;
+    text-align: left;
+  }
+}
+
+/* ==========================================================================
+   POP-UP MODAL DE CONFIRMACIÓN DE ENVÍO
+   ========================================================================== */
+.checkout-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  padding: 1rem;
+  animation: checkoutModalFadeIn 0.2s ease;
+}
+
+.checkout-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 500px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-default, #e2e8f0);
+  border-top: 4px solid #16A34A;
+  border-radius: var(--radius-md, 10px);
+  padding: 2rem;
+  text-align: center;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+  animation: checkoutModalPopIn 0.22s ease;
+}
+
+.checkout-modal-close {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.9rem;
+  background: transparent;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+}
+
+.checkout-modal-icon {
+  width: 64px;
+  height: 64px;
+  background: #DCFCE7;
+  color: #16A34A;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 1rem;
+}
+
+.checkout-modal-card h2 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--steel-900, #0f172a);
+  margin: 0.25rem 0 0.5rem;
+}
+
+.checkout-modal-message {
+  font-size: 0.92rem;
+  color: var(--text-secondary, #475569);
+  margin: 0 0 1.25rem;
+}
+
+.checkout-modal-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  background: var(--steel-50, #f8fafc);
+  border: 1px solid var(--border-light, #e2e8f0);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.9rem;
+  margin-bottom: 1.5rem;
+  text-align: left;
+}
+
+.checkout-modal-summary strong {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--steel-900, #0f172a);
+}
+
+.checkout-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+@keyframes checkoutModalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes checkoutModalPopIn {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
