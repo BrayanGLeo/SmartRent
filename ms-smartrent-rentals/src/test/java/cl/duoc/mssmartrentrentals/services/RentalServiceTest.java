@@ -18,7 +18,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -66,6 +66,20 @@ class RentalServiceTest {
     }
 
     @Test
+    void createExpressRental_ShouldAdjustStockAndSetAprobado() {
+        when(rentalRepository.save(Objects.requireNonNull(testRental))).thenReturn(testRental);
+
+        Rental result = rentalService.createExpressRental(testRental);
+
+        assertNotNull(result);
+        assertEquals(RentalStatus.APROBADO, result.getStatus());
+        verify(catalogClient, times(1)).adjustStock(100L, -1);
+        verify(rentalRepository, times(1)).save(Objects.requireNonNull(testRental));
+        verify(eventPublisher, times(1)).publishAuditAndReportEvent(
+                testRental.getId(), testRental.getMachineId(), testRental.getUserId(), null, "APROBADO", "RENTAL_CREATED");
+    }
+
+    @Test
     void changeRentalStatus_ToAprobado_ShouldCallCatalogAndPublishEvents() {
         when(rentalRepository.findById(1L)).thenReturn(Optional.of(testRental));
         when(rentalRepository.save(Objects.requireNonNull(testRental))).thenReturn(testRental);
@@ -73,7 +87,7 @@ class RentalServiceTest {
         Rental result = rentalService.changeRentalStatus(1L, RentalStatus.APROBADO, "admin@test.com");
 
         assertEquals(RentalStatus.APROBADO, result.getStatus());
-        verify(catalogClient, times(1)).updateAvailability(100L, false);
+        verify(catalogClient, times(1)).adjustStock(100L, -1);
         verify(eventPublisher, times(1)).publishEmailEvent(1L, "user123", RentalStatus.APROBADO.name());
         verify(eventPublisher, times(1)).publishAuditAndReportEvent(
                 1L, 100L, "user123", "SOLICITADO", RentalStatus.APROBADO.name(), "RENTAL_STATUS_CHANGED");
@@ -134,7 +148,7 @@ class RentalServiceTest {
 
         rentalService.changeRentalStatus(1L, RentalStatus.DEVUELTO, "test@test.com");
 
-        verify(catalogClient).updateAvailability(100L, true);
+        verify(catalogClient).adjustStock(100L, 1);
         verify(eventPublisher).publishEmailEvent(1L, "user123", "DEVUELTO");
     }
 
@@ -146,7 +160,7 @@ class RentalServiceTest {
 
         rentalService.changeRentalStatus(1L, RentalStatus.CANCELADO, "test@test.com");
 
-        verify(catalogClient).updateAvailability(100L, true);
+        verify(catalogClient).adjustStock(100L, 1);
         verify(eventPublisher).publishEmailEvent(1L, "user123", "CANCELADO");
     }
 
@@ -158,7 +172,7 @@ class RentalServiceTest {
 
         rentalService.changeRentalStatus(1L, RentalStatus.CANCELADO, "test@test.com");
 
-        verify(catalogClient, never()).updateAvailability(anyLong(), anyBoolean());
+        verify(catalogClient, never()).adjustStock(anyLong(), anyInt());
         verify(eventPublisher).publishEmailEvent(1L, "user123", "CANCELADO");
     }
 
@@ -181,7 +195,7 @@ class RentalServiceTest {
 
         rentalService.changeRentalStatus(1L, RentalStatus.CANCELADO, "test@test.com");
 
-        verify(catalogClient).updateAvailability(100L, true);
+        verify(catalogClient).adjustStock(100L, 1);
     }
 
     @Test
@@ -191,7 +205,7 @@ class RentalServiceTest {
 
         Rental result = rentalService.changeRentalStatus(1L, RentalStatus.APROBADO, "test@test.com");
         assertEquals(RentalStatus.APROBADO, result.getStatus());
-        verify(catalogClient, never()).updateAvailability(anyLong(), anyBoolean());
+        verify(catalogClient, never()).adjustStock(anyLong(), anyInt());
     }
 
     @Test
@@ -218,7 +232,7 @@ class RentalServiceTest {
     void changeRentalStatus_ToAprobado_WhenCatalogFails_ShouldNotSaveOrPublishEvents() {
         when(rentalRepository.findById(1L)).thenReturn(Optional.of(testRental));
         doThrow(new RuntimeException("Catalog unavailable"))
-                .when(catalogClient).updateAvailability(100L, false);
+                .when(catalogClient).adjustStock(100L, -1);
 
         assertThrows(RuntimeException.class, () ->
             rentalService.changeRentalStatus(1L, RentalStatus.APROBADO, "admin@test.com")

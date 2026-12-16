@@ -138,43 +138,51 @@ export class AdminInventoryTab implements OnInit {
         if (!Array.isArray(remoteMachines) || remoteMachines.length === 0) {
           return;
         }
-        const currentList = this.inventory();
-        const merged = [...currentList];
-        for (const rm of remoteMachines) {
-          const idx = merged.findIndex(
-            m => String(m.id) === String(rm.id) || (rm.sku && m.sku === rm.sku) || (rm.serialNumber && m.sku === rm.serialNumber)
-          );
-          if (idx >= 0) {
-            merged[idx] = {
-              ...merged[idx],
-              id: rm.id,
-              name: rm.name || merged[idx].name,
-              dailyRate: rm.dailyPrice || merged[idx].dailyRate,
-              status: rm.isAvailable ? 'DISPONIBLE' : (merged[idx].status === 'EN_MANTENCION' ? 'EN_MANTENCION' : 'SIN_STOCK')
-            };
-          } else {
-            merged.unshift({
-              id: rm.id,
-              sku: rm.sku || rm.serialNumber || `SKU-${rm.id}`,
-              name: rm.name,
-              category: 'MOVIMIENTO_TIERRA',
-              dailyRate: rm.dailyPrice || rm.pricePerDay || 50000,
-              totalStock: rm.totalStock || 5,
-              availableStock: rm.availableStock ?? (rm.isAvailable ? 2 : 0),
-              status: rm.isAvailable ? 'DISPONIBLE' : 'SIN_STOCK',
-              imageUrl: rm.imageUrl || '/images/cat-320.jpg',
-              serialNumber: rm.serialNumber,
-              assignedDepot: rm.locationDepot || 'Patio Pudahuel Sur'
-            });
-          }
-        }
-        this.inventory.set(merged);
+        const existingByKey = new Map(
+          this.inventory().map(m => [String(m.id), m])
+        );
+        const synced: MachineItem[] = remoteMachines.map(rm => {
+          const prev = existingByKey.get(String(rm.id));
+          const totalStock = rm.totalStock !== undefined && rm.totalStock !== null ? Number(rm.totalStock) : (prev?.totalStock ?? 5);
+          const availableStock = rm.availableStock !== undefined && rm.availableStock !== null
+            ? Number(rm.availableStock)
+            : (rm.isAvailable ? totalStock : 0);
+          const isAvail = rm.isAvailable !== undefined ? Boolean(rm.isAvailable) : availableStock > 0;
+          const status: 'DISPONIBLE' | 'EN_MANTENCION' | 'SIN_STOCK' =
+            isAvail && availableStock > 0
+              ? 'DISPONIBLE'
+              : (prev?.status === 'EN_MANTENCION' ? 'EN_MANTENCION' : 'SIN_STOCK');
+          return {
+            id: rm.id,
+            sku: rm.sku || rm.serialNumber || prev?.sku || `SKU-${rm.id}`,
+            name: rm.name || prev?.name || `Equipo #${rm.id}`,
+            category: this.mapRemoteCategory(rm.category, prev?.category),
+            dailyRate: rm.dailyPrice || rm.pricePerDay || prev?.dailyRate || 50000,
+            totalStock,
+            availableStock,
+            status,
+            imageUrl: rm.imageUrl || prev?.imageUrl || '/images/cat-320.jpg',
+            serialNumber: rm.serialNumber || prev?.serialNumber,
+            assignedDepot: rm.locationDepot || prev?.assignedDepot || 'Patio Pudahuel Sur'
+          };
+        });
+        this.inventory.set(synced);
         this.saveInventoryToStorage();
       },
       error: () => {
         this.shared.showToast('warning', 'Catálogo remoto sin respuesta', 'No se pudo sincronizar inventario desde ms-smartrent-catalog.');
       }
     });
+  }
+
+  private mapRemoteCategory(rawCategory: any, fallback?: MachineCategory): MachineCategory {
+    const label = (typeof rawCategory === 'string' ? rawCategory : rawCategory?.name || '').toLowerCase();
+    if (label.includes('eleva') || label.includes('grúa')) return 'ELEVACION';
+    if (label.includes('genera') || label.includes('energ')) return 'GENERACION';
+    if (label.includes('herramienta') || label.includes('eléctric') || label.includes('jard')) return 'HERRAMIENTAS';
+    if (label.includes('compact')) return 'COMPACTACION';
+    if (label.includes('pesada') || label.includes('movimiento') || label.includes('tierra')) return 'MOVIMIENTO_TIERRA';
+    return fallback || 'MOVIMIENTO_TIERRA';
   }
 
   private saveInventoryToStorage(): void {
@@ -333,12 +341,24 @@ export class AdminInventoryTab implements OnInit {
         imageUrl: formVal.imageUrl
       };
 
-      this.apiService.updateCatalogService(current.id, updated).subscribe({
-        next: () => {
-          this.inventory.update(list => list.map(m => (m.id === current.id ? updated : m)));
+      this.apiService.updateCatalogService(current.id, {
+        ...updated,
+        dailyPrice: updated.dailyRate,
+        totalStock: updated.totalStock,
+        availableStock: updated.availableStock,
+        isAvailable: updated.availableStock > 0 && updated.status !== 'EN_MANTENCION',
+        status: updated.status
+      }).subscribe({
+        next: (savedRemote: any) => {
+          const syncedItem: MachineItem = {
+            ...updated,
+            totalStock: savedRemote?.totalStock ?? updated.totalStock,
+            availableStock: savedRemote?.availableStock ?? updated.availableStock
+          };
+          this.inventory.update(list => list.map(m => (m.id === current.id ? syncedItem : m)));
           this.saveInventoryToStorage();
           this.closeMachineModal();
-          this.shared.showToast('success', 'Producto modificado', `Inventario actualizado para ${updated.name}.`);
+          this.shared.showToast('success', 'Producto modificado', `Inventario actualizado para ${syncedItem.name}.`);
         },
         error: (err) => {
           const msg = err?.status === 404
@@ -422,16 +442,22 @@ export class AdminInventoryTab implements OnInit {
       dailyPrice: updated.dailyRate,
       availableStock: updated.availableStock,
       totalStock: updated.totalStock,
+      status: updated.status,
       isAvailable: updated.availableStock > 0 && updated.status !== 'EN_MANTENCION'
     }).subscribe({
-      next: () => {
-        this.inventory.update(list => list.map(m => (m.id === item.id ? updated : m)));
+      next: (savedRemote: any) => {
+        const syncedItem: MachineItem = {
+          ...updated,
+          totalStock: savedRemote?.totalStock ?? updated.totalStock,
+          availableStock: savedRemote?.availableStock ?? updated.availableStock
+        };
+        this.inventory.update(list => list.map(m => (m.id === item.id ? syncedItem : m)));
         this.saveInventoryToStorage();
         this.closeQuickEditModal();
         this.shared.showToast(
           'success',
           'Stock y Tarifa Sincronizados',
-          `${item.sku}: Tarifa ${this.formatClp(dailyRate)} / Disp: ${availableStock} de ${totalStock}.`
+          `${item.sku}: Tarifa ${this.formatClp(dailyRate)} / Disp: ${syncedItem.availableStock} de ${syncedItem.totalStock}.`
         );
       },
       error: () => {

@@ -215,4 +215,18 @@ class CatalogControllerTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         verify(catalogService).updateMachineAvailability(1L, true);
     }
+
+    @Test
+    void adjustStock_ShouldHandleQueryParamBodyInvalidAndNotFound() {
+        when(catalogService.adjustMachineStock(1L, -1)).thenReturn(testMachine);
+        assertEquals(HttpStatus.OK, catalogController.adjustStock(1L, -1, null).getStatusCode());
+
+        when(catalogService.adjustMachineStock(1L, 1)).thenReturn(testMachine);
+        assertEquals(HttpStatus.OK, catalogController.adjustStock(1L, null, Map.of("delta", 1)).getStatusCode());
+
+        assertEquals(HttpStatus.BAD_REQUEST, catalogController.adjustStock(1L, null, Map.of("delta", "abc")).getStatusCode());
+
+        when(catalogService.adjustMachineStock(99L, -1)).thenThrow(new EntityNotFoundException("Not found"));
+        assertEquals(HttpStatus.NOT_FOUND, catalogController.adjustStock(99L, -1, null).getStatusCode());
+    }
 }

@@ -26,6 +26,12 @@ public class Machine {
     @Column(nullable = false)
     private Boolean isAvailable;
 
+    @Column(name = "total_stock")
+    private Integer totalStock = 5;
+
+    @Column(name = "available_stock")
+    private Integer availableStock = 5;
+
     // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -39,4 +45,8 @@ public class Machine {
     public void setDailyPrice(Double dailyPrice) { this.dailyPrice = dailyPrice; }
     public Boolean getIsAvailable() { return isAvailable; }
     public void setIsAvailable(Boolean available) { isAvailable = available; }
+    public Integer getTotalStock() { return totalStock; }
+    public void setTotalStock(Integer totalStock) { this.totalStock = totalStock; }
+    public Integer getAvailableStock() { return availableStock; }
+    public void setAvailableStock(Integer availableStock) { this.availableStock = availableStock; }
 }

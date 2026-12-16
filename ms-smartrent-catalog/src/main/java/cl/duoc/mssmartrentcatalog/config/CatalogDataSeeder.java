@@ -30,6 +30,7 @@ public class CatalogDataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         if (machineRepository.count() > 0) {
+            backfillMissingStock();
             log.info("Catálogo ya poblado ({} equipos). Se omite seed inicial.", machineRepository.count());
             return;
         }
@@ -67,6 +68,23 @@ public class CatalogDataSeeder implements CommandLineRunner {
         log.info("Seed inicial de catálogo completado: 5 categorías y 13 maquinarias cargadas en PostgreSQL.");
     }
 
+    private void backfillMissingStock() {
+        for (Machine m : machineRepository.findAll()) {
+            boolean changed = false;
+            if (m.getTotalStock() == null || m.getTotalStock() < 1) {
+                m.setTotalStock(5);
+                changed = true;
+            }
+            if (m.getAvailableStock() == null || m.getAvailableStock() < 0) {
+                m.setAvailableStock(Boolean.TRUE.equals(m.getIsAvailable()) ? m.getTotalStock() : 0);
+                changed = true;
+            }
+            if (changed) {
+                machineRepository.save(m);
+            }
+        }
+    }
+
     private Category getOrCreateCategory(String name, String description) {
         return categoryRepository.findByNameIgnoreCase(name).orElseGet(() -> {
             Category c = new Category();
@@ -86,6 +104,8 @@ public class CatalogDataSeeder implements CommandLineRunner {
         m.setCategory(category);
         m.setDailyPrice(dailyPrice);
         m.setIsAvailable(available);
+        m.setTotalStock(5);
+        m.setAvailableStock(available ? 5 : 0);
         machineRepository.save(m);
     }
 }

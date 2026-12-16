@@ -107,6 +107,7 @@ class CatalogServiceTest {
                 "name", "Excavadora Cat 320D",
                 "sku", "CAT-320D",
                 "dailyRate", 160000,
+                "totalStock", 7,
                 "availableStock", 4,
                 "status", "DISPONIBLE"
         );
@@ -116,7 +117,30 @@ class CatalogServiceTest {
         assertEquals("Excavadora Cat 320D", updated.getName());
         assertEquals("CAT-320D", updated.getSerialNumber());
         assertEquals(160000.0, updated.getDailyPrice());
+        assertEquals(7, updated.getTotalStock());
+        assertEquals(4, updated.getAvailableStock());
         assertTrue(updated.getIsAvailable());
+    }
+
+    @Test
+    void adjustMachineStock_ShouldDecrementIncrementClampAndThrowWhenMissing() {
+        when(machineRepository.findById(1L)).thenReturn(Optional.of(testMachine));
+        when(machineRepository.save(any(Machine.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Machine dec1 = catalogService.adjustMachineStock(1L, -1);
+        assertEquals(4, dec1.getAvailableStock());
+        assertTrue(dec1.getIsAvailable());
+
+        Machine toZero = catalogService.adjustMachineStock(1L, -10);
+        assertEquals(0, toZero.getAvailableStock());
+        assertFalse(toZero.getIsAvailable());
+
+        Machine inc1 = catalogService.adjustMachineStock(1L, 1);
+        assertEquals(1, inc1.getAvailableStock());
+        assertTrue(inc1.getIsAvailable());
+
+        when(machineRepository.findById(99L)).thenReturn(Optional.empty());
+        assertThrows(EntityNotFoundException.class, () -> catalogService.adjustMachineStock(99L, -1));
     }
 
     @Test

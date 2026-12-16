@@ -41,16 +41,18 @@ public class OrderCreatedListener {
             }
 
             String userId = event.get("userId") != null ? event.get("userId").toString() : "unknown@user.com";
+            Object rawType = event.get("orderType") != null ? event.get("orderType") : event.get("type");
+            boolean isExpress = rawType != null && "EXPRESS".equalsIgnoreCase(rawType.toString().trim());
             Object itemsObj = event.get("items");
             LocalDate today = LocalDate.now(ZoneId.systemDefault());
 
             if (itemsObj instanceof List<?> items && !items.isEmpty()) {
                 for (Object itemObj : items) {
                     Long machineId = extractMachineId(itemObj);
-                    createRentalForMachine(userId, machineId, today);
+                    createRentalForMachine(userId, machineId, today, isExpress);
                 }
             } else {
-                createRentalForMachine(userId, 1L, today);
+                createRentalForMachine(userId, 1L, today, isExpress);
             }
 
             if (channel != null) {
@@ -64,14 +66,17 @@ public class OrderCreatedListener {
         }
     }
 
-    private void createRentalForMachine(String userId, Long machineId, LocalDate startDate) {
+    private void createRentalForMachine(String userId, Long machineId, LocalDate startDate, boolean isExpress) {
         Rental rental = new Rental();
         rental.setUserId(userId);
         rental.setMachineId(machineId != null ? machineId : 1L);
         rental.setStartDate(startDate);
         rental.setEndDate(startDate.plusDays(7));
-        Rental created = rentalService.createRental(rental);
-        log.info("[ACK] Arriendo creado desde Checkout: id={}, machineId={}, userId={}",
+        Rental created = isExpress
+                ? rentalService.createExpressRental(rental)
+                : rentalService.createRental(rental);
+        log.info("[ACK] Arriendo {} creado desde Checkout: id={}, machineId={}, userId={}",
+                isExpress ? "EXPRESS" : "QUOTE",
                 created != null ? created.getId() : null, machineId, userId);
     }
 

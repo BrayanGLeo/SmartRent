@@ -10,4 +10,7 @@ public interface CatalogClient {
 
     @PutMapping("/api/catalog/services/{id}/availability")
     void updateAvailability(@PathVariable("id") Long id, @RequestParam("isAvailable") Boolean isAvailable);
+
+    @PutMapping("/api/catalog/services/{id}/stock")
+    void adjustStock(@PathVariable("id") Long id, @RequestParam("delta") Integer delta);
 }

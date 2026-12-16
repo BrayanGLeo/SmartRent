@@ -86,4 +86,23 @@ class OrderCreatedListenerTest {
         assertEquals(1L, captor.getAllValues().get(2).getMachineId());
         assertEquals(1L, captor.getAllValues().get(3).getMachineId());
     }
+
+    @Test
+    void onOrderCreated_WhenExpressOrder_ShouldCreateExpressRentalAndDecrementStock() throws Exception {
+        Channel channel = mock(Channel.class);
+        Map<String, Object> event = Map.of(
+                "orderId", 200L,
+                "userId", "cliente@smartrent.cl",
+                "orderType", "EXPRESS",
+                "items", List.of(Map.of("machineId", 3L, "machineName", "Rodillo", "dailyPrice", 85000.0))
+        );
+
+        listener.onOrderCreated(event, channel, 7L);
+
+        ArgumentCaptor<Rental> captor = ArgumentCaptor.forClass(Rental.class);
+        verify(rentalService, times(1)).createExpressRental(captor.capture());
+        verify(rentalService, never()).createRental(any());
+        verify(channel).basicAck(7L, false);
+        assertEquals(3L, captor.getValue().getMachineId());
+    }
 }

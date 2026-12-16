@@ -51,9 +51,7 @@ public class CatalogService {
     }
 
     public Machine createMachine(Machine machine) {
-        if (machine.getIsAvailable() == null) {
-            machine.setIsAvailable(true);
-        }
+        normalizeMachineStock(machine);
         if (categoryRepository == null) {
             Machine saved = machineRepository.save(Objects.requireNonNull(machine));
             publishCatalogEvent("MACHINE_CREATED", saved);
@@ -72,6 +70,21 @@ public class CatalogService {
         return saved;
     }
 
+    private static void normalizeMachineStock(Machine machine) {
+        if (machine.getTotalStock() == null || machine.getTotalStock() < 1) {
+            int fallbackTotal = machine.getAvailableStock() != null ? machine.getAvailableStock() : 5;
+            machine.setTotalStock(Math.max(1, fallbackTotal));
+        }
+        if (machine.getAvailableStock() == null) {
+            machine.setAvailableStock(Boolean.FALSE.equals(machine.getIsAvailable()) ? 0 : machine.getTotalStock());
+        }
+        int clamped = Math.max(0, Math.min(machine.getTotalStock(), machine.getAvailableStock()));
+        machine.setAvailableStock(clamped);
+        if (machine.getIsAvailable() == null) {
+            machine.setIsAvailable(clamped > 0);
+        }
+    }
+
     public Optional<Machine> getMachineById(@org.springframework.lang.NonNull Long id) {
         return machineRepository.findById(id);
     }
@@ -81,11 +94,30 @@ public class CatalogService {
         if (optionalMachine.isPresent()) {
             Machine machine = optionalMachine.get();
             machine.setIsAvailable(isAvailable);
+            if (Boolean.TRUE.equals(isAvailable) && machine.getAvailableStock() != null && machine.getAvailableStock() == 0) {
+                machine.setAvailableStock(1);
+            }
             Machine saved = machineRepository.save(Objects.requireNonNull(machine));
             publishCatalogEvent("MACHINE_AVAILABILITY_CHANGED", saved);
             return saved;
         }
         throw new jakarta.persistence.EntityNotFoundException("Machine not found with id " + id);
+    }
+
+    public Machine adjustMachineStock(@org.springframework.lang.NonNull Long id, int delta) {
+        Machine machine = machineRepository.findById(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Machine not found with id " + id));
+        int total = (machine.getTotalStock() != null && machine.getTotalStock() > 0) ? machine.getTotalStock() : 5;
+        int current = machine.getAvailableStock() != null
+                ? machine.getAvailableStock()
+                : (Boolean.TRUE.equals(machine.getIsAvailable()) ? total : 0);
+        int next = Math.max(0, Math.min(total, current + delta));
+        machine.setTotalStock(total);
+        machine.setAvailableStock(next);
+        machine.setIsAvailable(next > 0);
+        Machine saved = machineRepository.save(Objects.requireNonNull(machine));
+        publishCatalogEvent("MACHINE_STOCK_CHANGED", saved);
+        return saved;
     }
 
     public Machine updateMachine(@org.springframework.lang.NonNull Long id, Map<String, Object> payload) {
@@ -132,6 +164,12 @@ public class CatalogService {
         if (source.getIsAvailable() != null) {
             target.setIsAvailable(source.getIsAvailable());
         }
+        if (source.getTotalStock() != null) {
+            target.setTotalStock(source.getTotalStock());
+        }
+        if (source.getAvailableStock() != null) {
+            target.setAvailableStock(source.getAvailableStock());
+        }
         if (source.getCategory() != null) {
             target.setCategory(source.getCategory());
         }
@@ -160,7 +198,25 @@ public class CatalogService {
         if (price != null) {
             machine.setDailyPrice(price);
         }
+        Integer totalStock = extractInteger(payload, "totalStock");
+        Integer availableStock = extractInteger(payload, "availableStock");
+        if (totalStock != null && totalStock >= 1) {
+            machine.setTotalStock(totalStock);
+        }
+        if (availableStock != null && availableStock >= 0) {
+            machine.setAvailableStock(availableStock);
+            if (machine.getTotalStock() == null || machine.getTotalStock() < availableStock) {
+                machine.setTotalStock(Math.max(1, availableStock));
+            }
+        } else if (totalStock != null && machine.getAvailableStock() != null && machine.getAvailableStock() > totalStock) {
+            machine.setAvailableStock(totalStock);
+        }
         extractAvailability(payload).ifPresent(machine::setIsAvailable);
+    }
+
+    private static Integer extractInteger(Map<String, Object> payload, String... keys) {
+        Long val = extractLong(payload, keys);
+        return val != null ? val.intValue() : null;
     }
 
     private void applyCategoryField(Machine machine, Map<String, Object> payload) {

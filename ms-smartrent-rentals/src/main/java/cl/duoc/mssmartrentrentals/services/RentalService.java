@@ -41,6 +41,23 @@ public class RentalService {
         return savedRental;
     }
 
+    @Transactional
+    public Rental createExpressRental(Rental rental) {
+        catalogClient.adjustStock(rental.getMachineId(), -1);
+        rental.setStatus(RentalStatus.APROBADO);
+        Rental savedRental = rentalRepository.save(rental);
+
+        eventPublisher.publishAuditAndReportEvent(
+                savedRental.getId(),
+                savedRental.getMachineId(),
+                savedRental.getUserId(),
+                null,
+                savedRental.getStatus().name(),
+                "RENTAL_CREATED"
+        );
+        return savedRental;
+    }
+
     public List<Rental> getRentalsByUser(String userId) {
         return rentalRepository.findByUserId(userId);
     }
@@ -63,17 +80,17 @@ public class RentalService {
         // Máquina de estados básica
         validateTransition(currentStatus, newStatus);
 
-        // Actualización síncrona de catálogo antes de persistir el cambio de estado para evitar inconsistencias
+        // Actualización síncrona de stock en catálogo antes de persistir el cambio de estado para evitar inconsistencias
         switch (newStatus) {
-            case APROBADO -> catalogClient.updateAvailability(rental.getMachineId(), false);
-            case DEVUELTO -> catalogClient.updateAvailability(rental.getMachineId(), true);
+            case APROBADO -> catalogClient.adjustStock(rental.getMachineId(), -1);
+            case DEVUELTO -> catalogClient.adjustStock(rental.getMachineId(), 1);
             case CANCELADO -> {
                 if (currentStatus == RentalStatus.APROBADO || currentStatus == RentalStatus.EN_PREPARACION) {
-                    catalogClient.updateAvailability(rental.getMachineId(), true);
+                    catalogClient.adjustStock(rental.getMachineId(), 1);
                 }
             }
             default -> {
-                // Otros estados no modifican disponibilidad en catálogo
+                // Otros estados no modifican stock en catálogo
             }
         }
 
