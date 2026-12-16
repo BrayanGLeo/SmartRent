@@ -295,6 +295,7 @@ export class Rentals implements OnInit {
     this.apiService.updateRentalStatus(rentalId, newStatus).subscribe({
       next: () => {
         this.applyLocalStatus(rentalId, newStatus);
+        this.loadMachines();
       },
       error: (err) => {
         if (previousStatus && select) {

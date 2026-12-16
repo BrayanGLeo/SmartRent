@@ -429,10 +429,11 @@ export class ApiService {
           );
           const sku = m.serialNumber || matchedMock?.sku || (m.name ? m.name.toUpperCase().slice(0, 7) : 'SKU-GEN');
           const backendAvailable = m.isAvailable !== undefined ? Boolean(m.isAvailable) : true;
-          const totalStock = m.totalStock !== undefined ? Number(m.totalStock) : 5;
-          const availableStock = m.availableStock !== undefined
+          const totalStock = m.totalStock !== undefined && m.totalStock !== null ? Number(m.totalStock) : 5;
+          const availableStock = m.availableStock !== undefined && m.availableStock !== null
             ? Number(m.availableStock)
-            : (backendAvailable ? Math.min(2, totalStock) : 0);
+            : (backendAvailable ? totalStock : 0);
+          const isAvail = backendAvailable && availableStock > 0;
           const dailyPrice = m.dailyPrice !== undefined && m.dailyPrice !== null
             ? Number(m.dailyPrice)
             : (matchedMock?.dailyPrice || 0);
@@ -443,8 +444,8 @@ export class ApiService {
             serialNumber: m.serialNumber,
             description: m.description || matchedMock?.description || 'Sin descripción',
             category: m.category?.name || (typeof m.category === 'string' ? m.category : undefined) || matchedMock?.category || 'General',
-            status: backendAvailable ? 'DISPONIBLE' : 'SIN_STOCK',
-            isAvailable: backendAvailable,
+            status: isAvail ? 'DISPONIBLE' : 'SIN_STOCK',
+            isAvailable: isAvail,
             availableStock,
             totalStock,
             dailyPrice,

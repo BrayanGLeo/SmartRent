@@ -58,10 +58,25 @@ public class CatalogController {
             Double dailyRate,
             Object category,
             Integer availableStock,
-            String status
+            String status,
+            Integer totalStock
     ) {
         public MachineRequest(String name, String serialNumber, Long categoryId, Double dailyPrice, Boolean isAvailable) {
-            this(name, serialNumber, categoryId, dailyPrice, isAvailable, null, null, null, null, null);
+            this(name, serialNumber, categoryId, dailyPrice, isAvailable, null, null, null, null, null, null);
+        }
+
+        public MachineRequest(
+                String name,
+                String serialNumber,
+                Long categoryId,
+                Double dailyPrice,
+                Boolean isAvailable,
+                String sku,
+                Double dailyRate,
+                Object category,
+                Integer availableStock,
+                String status) {
+            this(name, serialNumber, categoryId, dailyPrice, isAvailable, sku, dailyRate, category, availableStock, status, null);
         }
     }
 
@@ -74,7 +89,16 @@ public class CatalogController {
         machine.setSerialNumber(resolveSerialNumber(request));
         machine.setDailyPrice(resolvePrice(request));
         machine.setCategory(resolveCategory(request));
-        machine.setIsAvailable(resolveAvailable(request));
+        Boolean available = resolveAvailable(request);
+        machine.setIsAvailable(available);
+        Integer resolvedTotal = (request.totalStock() != null && request.totalStock() >= 1)
+                ? request.totalStock()
+                : Math.max(1, request.availableStock() != null ? request.availableStock() : 5);
+        Integer resolvedAvail = request.availableStock() != null
+                ? Math.max(0, Math.min(resolvedTotal, request.availableStock()))
+                : (Boolean.FALSE.equals(available) ? 0 : resolvedTotal);
+        machine.setTotalStock(resolvedTotal);
+        machine.setAvailableStock(resolvedAvail);
 
         return ResponseEntity.ok(catalogService.createMachine(machine));
     }
@@ -109,6 +133,27 @@ public class CatalogController {
     public ResponseEntity<Machine> updateAvailability(@org.springframework.lang.NonNull Long id, Boolean isAvailable) {
         try {
             return ResponseEntity.ok(catalogService.updateMachineAvailability(id, isAvailable));
+        } catch (EntityNotFoundException ignored) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    // Llamado interno desde ms-smartrent-rentals para descontar/reintegrar stock disponible
+    @PutMapping("/{id}/stock")
+    public ResponseEntity<Machine> adjustStock(
+            @org.springframework.lang.NonNull @PathVariable Long id,
+            @RequestParam(required = false) Integer delta,
+            @RequestBody(required = false) Map<String, Object> body) {
+        int resolvedDelta = delta != null ? delta : -1;
+        if (delta == null && body != null && body.get("delta") != null) {
+            try {
+                resolvedDelta = Integer.parseInt(body.get("delta").toString());
+            } catch (NumberFormatException ignored) {
+                return ResponseEntity.badRequest().build();
+            }
+        }
+        try {
+            return ResponseEntity.ok(catalogService.adjustMachineStock(id, resolvedDelta));
         } catch (EntityNotFoundException ignored) {
             return ResponseEntity.notFound().build();
         }
